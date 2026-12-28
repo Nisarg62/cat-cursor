@@ -32,6 +32,9 @@ enum SelfTest {
         check("survives a slow computer", simd_length(f.anim.pose.head) < 95)
         f = fresh(); check("slow move walks", run(1, f) { t, _ in at(500 + 90 * t, 500) }.contains(.walk))
         f = fresh(); check("left click", run(0.1, f) { _, i in var m = at(500, 500); m.leftClicks = i == 2 ? 1 : 0; return m }.contains(.leftPaw))
+        check("the paw lands right after the click", simd_length(f.anim.pose.fl - V3(32, 4, 5)) < 5, "\(f.anim.pose.fl)")
+        f = fresh(); var slip: Float = 0; for i in 0..<40 { var m = at(500, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; f.step(0.05, m); if i > 2 { slip = max(slip, simd_length(f.anim.pose.fl - V3(32, 4, 5))) } }
+        check("a held paw stays on the pointer, also on a slow computer", slip < 5, "\(slip)")
         f = fresh(); check("right click", run(0.1, f) { _, i in var m = at(500, 500); m.rightClicks = i == 2 ? 1 : 0; return m }.contains(.rightPaw))
         f = fresh(); check("middle click", run(0.1, f) { _, i in var m = at(500, 500); m.otherClicks = i == 2 ? 1 : 0; return m }.contains(.bothPaws))
         f = fresh(); check("drag", run(0.5, f) { t, i in var m = at(500 + 100 * t, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; return m }.contains(.drag))

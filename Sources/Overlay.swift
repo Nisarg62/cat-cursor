@@ -86,6 +86,9 @@ final class Overlay: NSObject {
         let onScroll: (NSEvent) -> Void = { [weak self] e in self?.scroll += e.scrollingDeltaY == 0 ? e.scrollingDeltaX : e.scrollingDeltaY }
         if let g = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: onScroll) { monitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { onScroll($0); return $0 }) { monitors.append(l) }
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown], onClick: (NSEvent) -> Void = { [weak self] _ in self?.wake() }
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: onClick) { monitors.append(g) }
+        if let l = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { onClick($0); return $0 }) { monitors.append(l) }
         let nc = NSWorkspace.shared.notificationCenter
         observers = [nc.addObserver(forName: NSWorkspace.willLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = CACurrentMediaTime() + 12 },
                      nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = min(self?.busyUntil ?? 0, CACurrentMediaTime() + 0.8) }]
@@ -143,8 +146,14 @@ final class Overlay: NSObject {
         }
     }
 
-    @objc private func frame(_ l: CADisplayLink) {
-        let now = l.timestamp, dt = before == 0 ? 1 / 60.0 : min(0.05, now - before); before = now
+    @objc private func frame(_ l: CADisplayLink) { if l.timestamp > before { advance(l, l.timestamp) } }
+    /// A click while the frame rate is low: answer it now, not at the next slow frame.
+    private func wake() {
+        guard script == nil, let l = link, (l.preferredFrameRateRange.preferred ?? 60) < 60 else { return }
+        advance(l, CACurrentMediaTime())
+    }
+    private func advance(_ l: CADisplayLink, _ now: CFTimeInterval) {
+        let dt = before == 0 ? 1 / 60.0 : max(0.001, min(0.05, now - before)); before = now
         tick += 1; slow += dt
         if slow > 0.2 { slow = 0; if script == nil { slowPoll() } }
         var m: MouseSample
