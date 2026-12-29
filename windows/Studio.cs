@@ -59,7 +59,7 @@ sealed class Studio : Window
     readonly StackPanel side = new StackPanel { Margin = new Thickness(14) }, gallery = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 0, 20, 14) };
     readonly ScrollViewer shelf = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled }, panel = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     readonly PlaySwitch power; readonly Button bone, delete; readonly Button[] tabs = new Button[Tabs.Length]; readonly Border card; readonly Popup talk = new Popup { StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade, Placement = PlacementMode.Bottom }; DateTime hushed; readonly List<Button> looks = new List<Button>();
-    static readonly string[,] Names = { { "edit.coat", "coat" }, { "edit.face", "pupilSize" }, { "edit.shape", "ears" }, { "edit.extras", "extras" }, { "edit.sticker", "edge" }, { "tab.cursor", "size" } }; static readonly int[] Tabs = { 0, 1, 2, 3, 4, 5 };
+    static readonly string[,] Names = { { "edit.coat", "coat" }, { "edit.face", "pupilSize" }, { "edit.shape", "ears" }, { "edit.extras", "extras" }, { "edit.sticker", "edge" }, { "tab.cursor", "size" }, { "tab.app", "gear" } }; static readonly int[] Tabs = { 0, 1, 2, 3, 4, 5, 6 };
     readonly Dictionary<Act, Button> moves = new Dictionary<Act, Button>();
     readonly Powers powers = new Powers(); Act? cue; readonly Canvas view; bool live; readonly DispatcherTimer look = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.3) };
     WriteableBitmap frame; Surface canvas; TimeSpan last; string shown = "", listed = "", form = ""; Button globe; readonly DispatcherTimer sign = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.3) }; readonly TextBlock turn; readonly List<Button> pills = new List<Button>(); readonly List<Action> words = new List<Action>();
@@ -117,6 +117,7 @@ sealed class Studio : Window
         var all = new DockPanel(); DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom); all.Children.Add(head); all.Children.Add(foot); all.Children.Add(mid); Content = all;
         sign.Tick += (o, e) => { sign.Stop(); Icon = Source(Still.AppIcon(model.Current, 128)); };       // the taskbar icon follows once things settle
         Speak(); Play(Act.idle); Tab(tab); Refresh();
+        SourceInitialized += (o, e) => PaintCaption();
         model.Changed += Refresh; model.Toggled += Refresh; model.Spoke += Speak; look.Tick += (o, e) => Live(Seen()); look.Start(); Activated += (o, e) => Live(true); Live(true);
         Closed += (o, e) => { model.Changed -= Refresh; model.Toggled -= Refresh; model.Spoke -= Speak; look.Stop(); Live(false); sign.Stop(); talk.IsOpen = false; canvas?.Dispose(); model.Save(); };
     }
@@ -246,8 +247,26 @@ sealed class Studio : Window
         return thumbs[key] = Source(Powers.Picture((Power)i, s, 100));
     }
 
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
+    void PaintCaption()
+    {
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            var bg = Skin.Rgb(Toy.Yarn(model) ? "E0AEAC" : "E5D099");
+            int cap = bg.R | (bg.G << 8) | (bg.B << 16);
+            int txt = 0x11 | (0x11 << 8) | (0x11 << 16);
+            DwmSetWindowAttribute(hwnd, 35, ref cap, sizeof(int)); // DWMWA_CAPTION_COLOR
+            DwmSetWindowAttribute(hwnd, 36, ref txt, sizeof(int)); // DWMWA_TEXT_COLOR
+        }
+        catch (EntryPointNotFoundException) { } // older Windows 10
+        catch (DllNotFoundException) { }
+    }
+
     void Refresh()
     {
+        PaintCaption();
         var s = model.Current; power.IsChecked = model.set.enabled; power.Words.Text = L(model.set.enabled ? "state.on" : "state.off"); power.Redraw();
         foreach (var b in looks) { bool on = (string)b.Tag == "yarn" == Toy.Yarn(model); var f = (Border)b.Content; f.Background = on ? Brushes.White : Brushes.Transparent; f.Child.InvalidateVisual(); AutomationProperties.SetName(b, L("look.title") + ": " + L("look." + b.Tag)); AutomationProperties.SetItemStatus(b, on ? L("state.on") : ""); }
         delete.Visibility = s.IsBuiltin ? Visibility.Collapsed : Visibility.Visible; bone.IsEnabled = s.animal != Animal.picture;
@@ -280,12 +299,12 @@ sealed class Studio : Window
         var s = model.Current;
         bool pic = s.animal == Animal.picture; int open = pic && tab > 0 && tab < 4 ? 0 : tab; card.Background = Toy.B(Toy.Card(model));
         for (int i = 0; i < tabs.Length; i++) { var b = (Border)tabs[i].Content; b.Background = Toy.B(i == open ? Toy.Accent(model) : Toy.Card(model)); b.Child.InvalidateVisual(); tabs[i].Visibility = pic && i > 0 && i < 4 ? Visibility.Collapsed : Visibility.Visible; AutomationProperties.SetName(tabs[i], L(Names[i, 0])); AutomationProperties.SetItemStatus(tabs[i], i == open ? L("state.on") : ""); }
-        string need = open == 5 ? $"cursor {model.set.look} {s.Kin != null}" : $"{open} {model.set.look} {s.animal} {s.pattern == Pattern.solid} {s.accessory == Accessory.none} {s.Suited} {s.hero == Power.none}";
+        string need = open == 5 ? $"cursor {model.set.look} {s.Kin != null}" : open == 6 ? $"app {model.set.look}" : $"{open} {model.set.look} {s.animal} {s.pattern == Pattern.solid} {s.accessory == Accessory.none} {s.Suited} {s.hero == Power.none}";
         if (need != form)
         {
             string was = Keyboard.FocusedElement is FrameworkElement k && side.IsAncestorOf(k) ? AutomationProperties.GetName(k) : ""; form = need; side.Children.Clear(); updates.Clear();
             side.Children.Add(new TextBlock { Text = L(Names[open, 0]), FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 10) });
-            if (open == 5) CursorForm(); else StyleForm(s, open);
+            if (open == 5) CursorForm(); else if (open == 6) AppForm(); else StyleForm(s, open);
             if (was != "") Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => Inside(side).FirstOrDefault(x => x.Focusable && AutomationProperties.GetName(x) == was)?.Focus()));
         }
         filling = true; foreach (var u in updates) u(s); filling = false;
@@ -419,20 +438,39 @@ sealed class Studio : Window
 
     void CursorForm()
     {
-        var c = model.set; PlaySlider vol = null; PlaySwitch dot = null; StackPanel soundItems = null;
+        var c = model.set; PlaySwitch dot = null;
         PlaySlider Level(string t, string bit, double lo, double hi, Func<double> get, Action<double> put) => Slide(t, bit, lo, hi, s => get(), v => { put(v); model.SaveSoon(); });
         void Line() => side.Children.Add(new Border { Height = 1, Background = Toy.B("000000", 0.1), Margin = new Thickness(0, 4, 0, 12) });
-        Level(L("cursor.size"), "size", 36, 150, () => c.size, v => c.size = v); Level(L("cursor.opacity"), "opacity", 0.3, 1, () => c.opacity, v => c.opacity = v); Line(); ToyTiles(); Line();
+        var followSpeed = Level(L("cursor.followSpeed"), "size", 0.5, 3, () => c.followSpeed, v => c.followSpeed = Math.Round(v, 2));
+        followSpeed.ValueChanged += (o, e) => followSpeed.ToolTip = Math.Round(c.followSpeed * 100) + "%";
+        Level(L("cursor.size"), "size", 36, 150, () => c.size, v => c.size = v); Level(L("cursor.opacity"), "opacity", 0.3, 1, () => c.opacity, v => c.opacity = v);
+        var extraGap = Level(L("cursor.extraGap"), "size", 0, 100, () => c.extraGap, v => c.extraGap = Math.Round(v));
+        extraGap.ValueChanged += (o, e) => extraGap.ToolTip = c.extraGap.ToString();
+        Line(); ToyTiles(); Line();
         Check(L("cursor.hideArrow"), () => c.hidePointer, v => { c.hidePointer = v; dot.IsEnabled = v; model.SaveSoon(); });
         dot = Check(L("cursor.dot"), () => c.showDot, v => { c.showDot = v; model.SaveSoon(); }); dot.IsEnabled = c.hidePointer;
         Check(L("cursor.typing"), () => c.hideTyping, v => { c.hideTyping = v; model.SaveSoon(); });
+        var typingOpacity = Level(L("cursor.typingOpacity"), "size", 0, 1, () => c.typingOpacity, v => c.typingOpacity = Math.Round(v, 2));
+        typingOpacity.ValueChanged += (o, e) => typingOpacity.ToolTip = Math.Round(c.typingOpacity * 100) + "%";
         Check(L("cursor.typingAnim"), () => c.typingAnim, v => { c.typingAnim = v; model.SaveSoon(); });
+        Check(L("cursor.naps"), () => c.naps, v => { c.naps = v; model.SaveSoon(); });
         Check(L("cursor.spotify"), () => c.spotify, v => { c.spotify = v; model.SaveSoon(); });
-        Check(L("cursor.naps"), () => c.naps, v => { c.naps = v; model.SaveSoon(); }); Line();
+        Line();
+        Head(L("cursor.reactsTitle"));
+        Note(string.Join("\n", new[] { "click", "drag", "scroll", "volume", "gentle", "hard", "opening", "alone" }.Select(k => L("reacts." + k))));
+        Note(L("cursor.shortcut", "keys", "Ctrl + Alt + Shift + C"));
+    }
+
+    void AppForm()
+    {
+        var c = model.set; PlaySlider vol = null; StackPanel soundItems = null;
+        PlaySlider Level(string t, string bit, double lo, double hi, Func<double> get, Action<double> put) => Slide(t, bit, lo, hi, s => get(), v => { put(v); model.SaveSoon(); });
+        void Line() => side.Children.Add(new Border { Height = 1, Background = Toy.B("000000", 0.1), Margin = new Thickness(0, 4, 0, 12) });
         Check(L("cursor.sounds"), () => c.sounds, v => { c.sounds = v; vol.IsEnabled = v || model.Own?.on == true; soundItems.IsEnabled = v; soundItems.Opacity = v ? 1 : 0.45; model.SaveSoon(); model.PreviewSound(); });
         vol = Level(L("cursor.volume"), "volume", 0.05, 1, () => c.soundVolume, v => c.soundVolume = v); vol.Done = model.PreviewSound; vol.IsEnabled = c.sounds || model.Own?.on == true;
         soundItems = SoundPills(); soundItems.IsEnabled = c.sounds; soundItems.Opacity = c.sounds ? 1 : 0.45;
-        var voiceBox = new ComboBox { ItemsSource = Sounds.Voices.Select(v => v.label).ToArray(), Padding = new Thickness(6, 3, 4, 3) };
+        var voiceBox = new ComboBox { ItemsSource = Sounds.Voices.Select(v => v.label).ToArray(), Height = 30, VerticalContentAlignment = VerticalAlignment.Center, FontSize = 12.5 };
+        ThemeDropdown(voiceBox);
         AutomationProperties.SetName(voiceBox, "Voice");
         var voicePlay = Pill("Play", () => { Play(Act.meow); if (c.sounds && c.voice != "off") Sounds.Play(Act.meow, model.Current.animal, c.soundVolume, c.voice); }, false);
         voicePlay.Margin = new Thickness(6, 0, 0, 0);
@@ -443,10 +481,68 @@ sealed class Studio : Window
         updates.Add(s => { vol.IsEnabled = c.sounds || model.Own?.on == true; soundItems.IsEnabled = c.sounds; soundItems.Opacity = c.sounds ? 1 : 0.45; voiceRow.IsEnabled = c.sounds; voiceBox.SelectedIndex = Sounds.VoiceIndex(c.voice); voicePlay.IsEnabled = c.sounds && c.voice != "off"; });
         Line();
         Check(L("cursor.games"), () => c.pauseInGames, v => { c.pauseInGames = v; model.SaveSoon(); });
-        Check(L("cursor.login"), () => model.AtLogin, v => { try { model.AtLogin = v; } catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { System.Windows.MessageBox.Show(this, L("cursor.loginRefused", "reason", e.Message), "Cat Cursor"); } Fill(); }); Line();
-        Head(L("cursor.reactsTitle"));
-        Note(string.Join("\n", new[] { "click", "drag", "scroll", "volume", "gentle", "hard", "opening", "alone" }.Select(k => L("reacts." + k))));
-        Note(L("cursor.shortcut", "keys", "Ctrl + Alt + Shift + C"));
+        Check(L("cursor.login"), () => model.AtLogin, v => { try { model.AtLogin = v; } catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { System.Windows.MessageBox.Show(this, L("cursor.loginRefused", "reason", e.Message), "Cat Cursor"); } Fill(); });
+        Line();
+        Check("Check for updates automatically", () => c.autoUpdate, v => { c.autoUpdate = v; model.SaveSoon(); });
+        var updBtn = Pill("Check for updates", () => Updater.CheckInBackground(false, null, () => System.Windows.Application.Current.Dispatcher.BeginInvoke((Action)System.Windows.Application.Current.Shutdown)), false);
+        updBtn.HorizontalAlignment = HorizontalAlignment.Left; updBtn.Background = Toy.B("000000", 0.08); updBtn.Margin = new Thickness(0, 0, 0, 8); side.Children.Add(updBtn);
+        Note("Current version: " + Updater.CurrentTag);
+    }
+
+    void ThemeDropdown(ComboBox box)
+    {
+        string accent = "#" + Toy.Accent(model), card = "#" + Toy.Card(model), tile = "#" + Toy.Tile(model), ink = "#" + Toy.Ink(model);
+        string hover = Toy.Yarn(model) ? "#24C23A54" : "#33E5B437";
+        string xaml = $@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ComboBox'>
+  <Grid>
+    <ToggleButton Name='Toggle' Focusable='false' IsChecked='{{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={{RelativeSource TemplatedParent}}}}' ClickMode='Press'>
+      <ToggleButton.Template>
+        <ControlTemplate TargetType='ToggleButton'>
+          <Border Name='Chrome' Background='{tile}' BorderBrush='#22000000' BorderThickness='1' CornerRadius='12' Padding='12,0,10,0'>
+            <DockPanel>
+              <Path DockPanel.Dock='Right' Data='M 0 0 L 4 4 L 8 0' Stroke='{accent}' StrokeThickness='1.8' StrokeStartLineCap='Round' StrokeEndLineCap='Round' StrokeLineJoin='Round' VerticalAlignment='Center' Margin='8,1,0,0'/>
+              <ContentPresenter/>
+            </DockPanel>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Chrome' Property='BorderBrush' Value='{accent}'/></Trigger>
+            <Trigger Property='IsChecked' Value='True'><Setter TargetName='Chrome' Property='BorderBrush' Value='{accent}'/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </ToggleButton.Template>
+    </ToggleButton>
+    <ContentPresenter IsHitTestVisible='False' Content='{{TemplateBinding SelectionBoxItem}}' Margin='12,0,28,0' VerticalAlignment='Center' HorizontalAlignment='Left'>
+      <ContentPresenter.Resources><Style TargetType='TextBlock'><Setter Property='Foreground' Value='#111111'/><Setter Property='FontWeight' Value='Medium'/></Style></ContentPresenter.Resources>
+    </ContentPresenter>
+    <Popup Name='Popup' Placement='Bottom' IsOpen='{{TemplateBinding IsDropDownOpen}}' AllowsTransparency='True' Focusable='False' PopupAnimation='Fade'>
+      <Border Margin='0,4,0,8' MinWidth='{{TemplateBinding ActualWidth}}' MaxHeight='300' Background='{card}' BorderBrush='#22000000' BorderThickness='1' CornerRadius='12' Padding='4'>
+        <Border.Effect><DropShadowEffect BlurRadius='14' ShadowDepth='3' Opacity='0.14' Color='#000000'/></Border.Effect>
+        <ScrollViewer SnapsToDevicePixels='True' VerticalScrollBarVisibility='Auto'><StackPanel IsItemsHost='True' KeyboardNavigation.DirectionalNavigation='Contained'/></ScrollViewer>
+      </Border>
+    </Popup>
+  </Grid>
+</ControlTemplate>";
+        string itemXaml = $@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ComboBoxItem'>
+  <Setter Property='Foreground' Value='#111111'/>
+  <Setter Property='FontSize' Value='12.5'/>
+  <Setter Property='Padding' Value='10,6'/>
+  <Setter Property='Margin' Value='0,1'/>
+  <Setter Property='Template'>
+    <Setter.Value>
+      <ControlTemplate TargetType='ComboBoxItem'>
+        <Border Name='Bd' Background='Transparent' CornerRadius='8' Padding='{{TemplateBinding Padding}}'>
+          <ContentPresenter VerticalAlignment='Center'/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='Bd' Property='Background' Value='{hover}'/></Trigger>
+          <Trigger Property='IsSelected' Value='True'><Setter TargetName='Bd' Property='Background' Value='{accent}'/><Setter Property='Foreground' Value='{ink}'/><Setter Property='FontWeight' Value='SemiBold'/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value>
+  </Setter>
+</Style>";
+        box.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(xaml);
+        box.ItemContainerStyle = (System.Windows.Style)System.Windows.Markup.XamlReader.Parse(itemXaml);
     }
 
     StackPanel SoundPills()

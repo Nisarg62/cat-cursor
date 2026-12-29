@@ -184,6 +184,7 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
 
     void OnMenuOpened(object s, EventArgs e)
     {
+        Overlay.ForceRaise = true;
         if (owner == null) return;
         initialized = false;
         pillAlpha = targetAlpha = 0f;
@@ -818,6 +819,48 @@ static class TrayMenu
             g.ResetClip();
             using (var rim = new Pen(Color.FromArgb(46, 0, 0, 0), 1f))
                 g.DrawEllipse(rim, cx - r, cy - r, r * 2, r * 2);
+        }
+        return b;
+    }
+
+    /// Tiny circular refresh icon for Check for updates.
+    public static Bitmap UpdateIcon(Model model, int px)
+    {
+        var b = new Bitmap(px, px, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(b))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            bool yarn = model.set.look != "parts";
+            Color stroke = Skin.Rgb(yarn ? "7B4349" : "6E5A2B");
+            Color arrow = Skin.Rgb(yarn ? "C23A54" : "E5B437");
+            float m = px * 0.2f, w = px - m * 2, lw = Math.Max(1.6f, px * 0.095f);
+            using (var pen = new Pen(stroke, lw) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                g.DrawArc(pen, m, m, w, w, -65, 295);
+            float ax = m + w * 0.80f, ay = m + w * 0.14f, s = px * 0.18f;
+            using (var pen = new Pen(arrow, lw) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            {
+                g.DrawLine(pen, ax - s, ay, ax, ay);
+                g.DrawLine(pen, ax, ay - s * 0.95f, ax, ay);
+            }
+        }
+        return b;
+    }
+
+    /// Tiny power symbol icon for Quit.
+    public static Bitmap QuitIcon(Model model, int px)
+    {
+        var b = new Bitmap(px, px, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(b))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            bool yarn = model.set.look != "parts";
+            Color ring = Skin.Rgb(yarn ? "7B4349" : "6E5A2B");
+            Color stem = Skin.Rgb(yarn ? "C23A54" : "E5B437");
+            float m = px * 0.21f, w = px - m * 2, lw = Math.Max(1.6f, px * 0.095f);
+            using (var pen = new Pen(ring, lw) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                g.DrawArc(pen, m, m + px * 0.04f, w, w, -52, 284);
+            using (var pen = new Pen(stem, lw) { StartCap = LineCap.Round })
+                g.DrawLine(pen, px * 0.5f, px * 0.16f, px * 0.5f, px * 0.48f);
         }
         return b;
     }

@@ -106,6 +106,12 @@ sealed class Tray : NativeWindow, IDisposable
         icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) OpenStudio(); };
         menu.Opening += (s, e) => { TrayMenu.Style(menu, model); Fill(menu.Items); e.Cancel = false; };
         Fill(menu.Items); Draw(); icon.Visible = true; model.Changed += Draw;
+        if (model.set.autoUpdate && Environment.GetEnvironmentVariable("CATCURSOR_DIR") == null)
+        {
+            var delay = new System.Windows.Forms.Timer { Interval = 4000 };
+            delay.Tick += (s, e) => { delay.Stop(); delay.Dispose(); Updater.CheckInBackground(true, null, () => app.Dispatcher.BeginInvoke((Action)app.Shutdown)); };
+            delay.Start();
+        }
     }
     protected override void WndProc(ref Message m)
     {
@@ -164,10 +170,10 @@ sealed class Tray : NativeWindow, IDisposable
         l.Add(sizes);
         Add(Lang.L(overlay.HasYarn ? "menu.yarnAway" : "menu.yarnThrow"), overlay.ToggleYarn, ok: model.set.enabled, img: Keep(TrayMenu.YarnIcon(model, 20)));
         Add(Lang.L("menu.sounds"), () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.PreviewSound(); }, model.set.sounds);
-        Add(Lang.L("menu.spotify"), ToggleSpotify, model.set.spotify, spotifyHotKey ? "Shift+Caps Lock" : null);
         l.Add(new ToolStripSeparator { Margin = new Padding(0, 3, 0, 3) });
         Add(Lang.L("menu.customize"), OpenStudio, img: Keep(TrayMenu.SlidersIcon(model, 20)));
-        Add(Lang.L("menu.quit"), app.Shutdown);
+        Add("Check for updates…", () => Updater.CheckInBackground(false, null, () => app.Dispatcher.BeginInvoke((Action)app.Shutdown)), img: Keep(TrayMenu.UpdateIcon(model, 20)));
+        Add(Lang.L("menu.quit"), app.Shutdown, img: Keep(TrayMenu.QuitIcon(model, 20)));
     }
     /// Nothing is ticked when the slider was set to something else.
     public static ToolStripMenuItem SizeMenu(Model model)

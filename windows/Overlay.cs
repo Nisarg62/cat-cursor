@@ -111,6 +111,7 @@ sealed class Overlay
     readonly ConcurrentQueue<Action> todo = new ConcurrentQueue<Action>();
     public Follower follower; public Yarn yarn;
     public volatile bool HasYarn;
+    public static volatile bool ForceRaise;
     public volatile bool DotVisible;
     /// Self-test only: replaces the real mouse, and sees every finished frame.
     public Func<double, MouseSample?> script; public Func<Hearing> hearing = Reach.Now; public Action<double, Surface, Follower> watch; public Action done;
@@ -139,7 +140,7 @@ sealed class Overlay
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
             float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, deaf = false; uint lastInput = 0; string pointer = "";
-            bool paused = false, videoFullScreen = false;
+            bool paused = false, videoFullScreen = false, screenshotPicker = false;
             IntPtr lastWindow = IntPtr.Zero, lastActive = IntPtr.Zero, lastUnder = IntPtr.Zero;
             double checkUntil = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -159,6 +160,8 @@ sealed class Overlay
                 if (foreground != lastWindow || slow > 0.2)
                 {
                     lastWindow = foreground;
+                    IntPtr fgNow = script == null ? Native.GetForegroundWindow() : IntPtr.Zero;
+                    screenshotPicker = script == null && GamePause.IsScreenshotPicker(fgNow);
                     videoFullScreen = script == null && GamePause.IsFullScreenBrowser(foreground);
                     bool game = GamePause.Matches(foreground);
                     if (game != paused)
@@ -197,7 +200,8 @@ sealed class Overlay
                     continue;
                 }
 
-                bool raiseWindow = slow > 0.2;
+                bool raiseWindow = slow > 0.2 || ForceRaise;
+                ForceRaise = false;
                 if (raiseWindow)     // things that only need checking a few times a second
                 {
                     slow = 0; swapped = Native.GetSystemMetrics(23) != 0;
@@ -212,6 +216,7 @@ sealed class Overlay
                 if (ears.buttonChanged) checkUntil = now + 0.2;
                 var under = Native.WindowFromPoint(at);
                 if (!away && (under != lastUnder && under != win.Handle && under != dot.Handle)) { raiseWindow = true; lastUnder = under; }
+                if (!away && menu) raiseWindow = true;
                 if (!away && now < checkUntil)
                 {
                     var active = Native.GetForegroundWindow();
@@ -239,18 +244,24 @@ sealed class Overlay
                 if (typed && !deaf && model.set.hideTyping && !model.set.typingAnim && follower.idle > 0.3) typing = true;
                 if (model.set.typingAnim) typing = false;
 
-                double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
+                double k = model.set.size / 100; follower.size = k; follower.followSpeed = model.set.followSpeed; follower.extraGap = model.set.extraGap; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
+                var mi = new Native.MONITORINFO { size = 40 };
+                if (Native.GetMonitorInfo(Native.MonitorFromPoint(at, 2), ref mi))
+                {
+                    follower.workL = mi.work.l / S; follower.workR = mi.work.r / S;
+                    follower.workT = -mi.work.t / S; follower.workB = -mi.work.b / S;
+                }
                 follower.spotifyOn = model.set.spotify; follower.typingAnim = model.set.typingAnim;
                 var style = model.Current; follower.allowLanding = style.animal != Animal.picture;
                 var was = follower.pos; follower.anim.kin = style.Kin; follower.anim.bird = style.animal == Animal.bird; follower.step(dt, m, elapsed);
                 if (script == null && follower.cue is Act cue) model.Sound(cue, follower.anim.echo);
-                if (follower.idle < 0.05 || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
+                if (!model.set.hideTyping || follower.idle < 0.05 || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
 
                 bool videoIdle = videoFullScreen && !deaf && follower.idle > 2.5;
                 // When showing the dot, replace the real Windows cursor so it sits in the OS
                 // cursor plane above toast notifications, Start menu, and taskbar.
-                // Use MagShowSystemCursor only when hiding the cursor completely (typing / video idle).
-                string want = script != null || !model.set.hidePointer || away ? "own" : (model.set.showDot && !typing && !videoIdle ? "dot" : "none") + S;
+                // Use MagShowSystemCursor only when hiding the cursor completely (typing / video idle / screenshot picker).
+                string want = script != null || !model.set.hidePointer || away || screenshotPicker ? "own" : (model.set.showDot && !typing && !videoIdle ? "dot" : "none") + S;
                 if (want != pointer || raise > 2)
                 {
                     if (want == "own") SystemPointer.Restore();
@@ -265,7 +276,9 @@ sealed class Overlay
                 }
                 if (raise > 2) raise = 0;
 
-                fade += ((typing || videoIdle || away ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
+                bool typingNow = typing || (model.set.typingAnim && follower.anim.act == Act.typing);
+                double targetFade = screenshotPicker || videoIdle || away ? 0 : typingNow ? model.set.typingOpacity : 1;
+                fade += (targetFade - fade) * (1 - Math.Exp(-(screenshotPicker ? 40 : 10) * dt));
                 double z = S * k * follower.shrink, x0 = follower.pos.x * S - Rig.OriginX * z, y0 = -follower.pos.y * S + Rig.OriginY * z;
                 int left = (int)Math.Floor(x0), bottom = (int)Math.Ceiling(y0), w = (int)Math.Ceiling(Rig.CanvasW * z) + 1, h = (int)Math.Ceiling(Rig.CanvasH * z) + 1;
                 if (fade > 0.01 || script != null)
@@ -275,6 +288,7 @@ sealed class Overlay
                 }
                 else win.Present(left, bottom - h, 0);
                 trail.Step(dt, model.Current, follower, k * follower.shrink, S, script != null ? 1 : fade, model.set.opacity, win);
+                yarn.SetPaused(paused || screenshotPicker);
                 yarn.Step(dt, at, m.left, S); HasYarn = yarn.Present;
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.

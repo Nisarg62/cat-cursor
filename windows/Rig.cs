@@ -93,6 +93,12 @@ sealed partial class Rig
     public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner, float time, float shadow = 1, float wind = 0, bool tuckedIn = false)
     {
         if (s.animal == Animal.hedgehog) { pose.hip.z *= 0.82f; pose.chest.z *= 0.82f; pose.head.z *= 0.79f; }
+        if (s.animal == Animal.corgi)
+        {
+            float stride = smooth((pose.hip.z - 17) / 13) * (1 - pose.tuck);
+            pose.hip.x -= 11 * stride; pose.hl.x -= 11 * stride; pose.hr.x -= 11 * stride;
+            pose.hip.z -= 9 * stride; pose.chest.z -= 8 * stride; pose.head.z -= 8 * stride;
+        }
         return new Rig(pose, s, heading, tuckedIn && s.animal != Animal.bird && s.animal != Animal.godzilla && s.animal != Animal.vader).Run(s, eyes, spinner, time, shadow, wind);
     }
 
@@ -278,7 +284,8 @@ sealed partial class Rig
         var neckEnd = V3.Mix(pose.chest, pose.head, 0.6f);
         Add(pose.chest, cr * (ham ? 1 : 0.92f), neckEnd, (ham ? mix(18.5f, 15.5f, rod.length) : 13) * hs, Part.neck, ham ? 14 : 9, dorsal);
         float R = 19 * hs;
-        Add(H(-1.5f, 0, 2), 18 * hs, H(3, 0, -3), 16 * hs, Part.head, ham ? 14 : 8, U);
+        bool fox = s.animal == Animal.fox, corgi = s.animal == Animal.corgi;
+        Add(H(-1.5f, 0, 2), 18 * hs, H(3, 0, -3), (corgi ? 18.8f : 16) * hs, Part.head, ham ? 14 : 8, U);
         if (s.pattern == Pattern.tortie && s.animal == Animal.cat)
         {
             var bib = pose.chest + axis * (cr * 0.83f) - dorsal * 2;
@@ -293,8 +300,7 @@ sealed partial class Rig
                 Add(flank, 7, flank - axis * 12 + new V3(0, side * 9, 0), 0.8f, Part.body, 3, dorsal, side: 3);
             }
         }
-        bool fox = s.animal == Animal.fox;
-        if (fox || s.animal == Animal.dog) Add(H(8, 0, -6), 10 * hs, H(fox ? 23 : 19, 0, -7), (fox ? 3.2f : 7) * hs, Part.muzzle, 5, U);
+        if (fox || corgi || s.animal == Animal.dog) Add(H(8, 0, -6), (corgi ? 11.5f : 10) * hs, H(fox ? 23 : 19, 0, -7), (fox ? 3.2f : 7) * hs, Part.muzzle, 5, U);
         if (s.animal == Animal.bear) Add(H(8, 0, -6), 9 * hs, H(15, 0, -6), 7 * hs, Part.muzzle, 3, U);
         if (ham)      // full cheeks, which a pointed snout takes away
         {
@@ -320,6 +326,14 @@ sealed partial class Rig
             }
             else if (s.animal == Animal.hedgehog) Add(H(-3, side * 12, 9), 5 * e, H(-5 - 3 * back, side * 14, 15), 4.5f * e, Part.ear, 2, F, side: side);
             else if (s.animal == Animal.bear) Add(H(-2, side * 12, 12), 7 * e, H(-3 - 4 * back, side * 14, 17), 7 * e, Part.ear, 2, F, side: side);
+            else if (corgi)
+            {
+                float tall = (21 - 7 * back) * e * (1 - 0.5f * pose.tuck);
+                var mid = H(-3 - 5 * back, side * 16, 10 + tall * 0.47f);
+                var tip = H(-5 - 12 * back, side * (21 + 3 * back), 10 + tall);
+                Add(H(-1, side * 11, 9), 9.5f, mid, 7.6f, Part.ear, 4, F, 0, 0.48f, side);
+                Add(mid, 7.6f, tip, 3.1f, Part.ear, 3, F, 0.48f, 1, side);
+            }
             else if (ham) Add(H(-3, side * 11, 12), 5.5f * e, H(-5 - 5 * back, side * (14 + 2 * back), 18 - 3 * back), 6.6f * e, Part.ear, 2, F, side: side);
             else if (s.animal == Animal.dog)
             {
@@ -345,7 +359,13 @@ sealed partial class Rig
         // Tail
         var tp = pose.hip + pose.tailBase; float el = pose.tailUp, sd = pose.tailSide;
         var tail = new List<V2> { Flat(pose.hip), Flat(tp) }; List<(V3 p, float r)> tailAt = null;
-        if (s.animal == Animal.bunny || s.animal == Animal.bear || s.animal == Animal.hedgehog || ham && rod.tail < 0.02f)
+        if (corgi)
+        {
+            var tip = pose.hip + new V3(-hr - 6 * s.tail, 6 * sin(sd), 6 + 4 * sin(el));
+            Add(tp, 5.5f * s.fluff, tip, 4.8f * s.fluff, Part.tail, 3);
+            tail.Add(Flat(tip));
+        }
+        else if (s.animal == Animal.bunny || s.animal == Animal.bear || s.animal == Animal.hedgehog || ham && rod.tail < 0.02f)
         {
             float r = (ham ? 3.4f : s.animal == Animal.hedgehog ? 4 : 7) * s.tail; var n = pose.hip + new V3(-hr * 0.95f, 0, 4);
             Add(n, r, n + new V3(-1, 0, 1), r, s.animal == Animal.bunny ? Part.white : Part.tail, 1);
@@ -379,7 +399,7 @@ sealed partial class Rig
         if (tuckedIn) Bedding();
 
         // Accessories
-        if (s.accessory == Accessory.collar || s.accessory == Accessory.bow)
+        if ((!corgi && s.accessory == Accessory.collar) || s.accessory == Accessory.bow)
         {
             bool bird = s.animal == Animal.bird; V3 n = V3.Mix(pose.chest, pose.head, bird ? 0.28f : 0.42f), f = (pose.head - pose.chest).Unit, fw = (new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)).Unit;
             float r = (bird ? 14.4f : ham ? mix(20.5f, 16.8f, rod.length) : 12.6f) * max(s.chub, hs); var prev = n + fw * (r * 0.9f);
@@ -407,6 +427,16 @@ sealed partial class Rig
             V3 f = (pose.head - pose.chest).Unit, fw = (new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)).Unit, collar = V3.Mix(pose.chest, pose.head, 0.4f); float r = 12.4f * max(s.chub, hs); var prev = collar + fw * (r * 0.9f);
             for (int i = 1; i <= 10; i++) { float g = i / 10f * 2 * PI; var q = collar + (fw * (cos(g) * 0.9f) + new V3(0, 1, 0) * sin(g)) * r; Add(prev, 2.8f, q, 2.8f, Part.acc, 0); prev = q; }
         }
+        else if (corgi && s.accessory == Accessory.santa)
+        {
+            float swing = 2 * sin(time * 2);
+            var baseHat = H(0, 0, 17); var bend = H(-4, 4, 32); var end = H(-9, 21 + swing, 24);
+            Add(baseHat, 11 * hs, bend, 6.8f * hs, Part.acc, 2);
+            Add(bend, 6.8f * hs, H(-8, 16 + swing, 31), 3.9f * hs, Part.acc, 3);
+            Add(H(-8, 16 + swing, 31), 3.9f * hs, end, 1.6f * hs, Part.acc, 2);
+            for (int i = 0; i < 16; i++) { float a = i * PI / 8, b = a + PI / 8; V3 Brim(float v) => H(13 * cos(v), 12.6f * sin(v), 15 + 1.6f * sin(v)); Add(Brim(a), 3.4f * hs, Brim(b), 3.5f * hs, Part.white, 1); }
+            Add(end, 5.4f * hs, end + U, 5.2f * hs, Part.white, 1);
+        }
         else if (s.accessory == Accessory.santa)
         {
             float tilt = sin(time * 2) * 2; var prev = H(1, 12.5f, 14.5f);
@@ -424,9 +454,9 @@ sealed partial class Rig
         o.u.fur = fur; o.u.fur2 = Style.Vec(s.fur2); o.u.eye = Style.Vec(s.eye); o.u.pupil = Style.Vec(s.pupil);
         o.u.outline = Style.Vec(s.outline); o.u.inner = Style.Vec(s.inner); o.u.acc = Style.Vec(s.accessoryColor);
         o.u.line = new V4(Line(fur.x), Line(fur.y), Line(fur.z), 1);
-        o.u.p1 = new V4((int)s.Coat, 3.4f * s.outlineWidth, (int)eyes, pose.eyeOpen);
+        o.u.p1 = new V4((int)s.Coat, (corgi ? 1.25f : 3.4f) * s.outlineWidth, (int)eyes, pose.eyeOpen);
         o.u.p2 = new V4(pose.mouth, spinner, s.nose ? 1 : 0, s.eyeSize);
-        o.u.p3 = new V4(0.17f * shadow * (ham ? 1 - smooth((pose.lift - 6) / 18) : 1), s.pupilSize, (int)s.animal, ham && s.BarePaws ? 2 : 0);
+        o.u.p3 = new V4(0.17f * shadow * (ham ? 1 - smooth((pose.lift - 6) / 18) : 1), s.pupilSize, (int)s.animal, corgi ? (int)s.accessory : ham && s.BarePaws ? 2 : 0);
         o.u.view.z = o.prims.Count; o.u.view.w = time;
         float top = ham ? 26 : 38; o.head = new V2(hc.x, hc.y); o.earTop = new V2(hc.x, max(Flat(H(-4, 13, top)).y, Flat(H(-4, -13, top)).y));
         o.paw = Flat(V3.Mix(pose.fl, pose.fr, clamp01((pose.fr.x - pose.fl.x) / 12 + 0.5f)) + new V3(5, 0, -4));

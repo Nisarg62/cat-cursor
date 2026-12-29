@@ -286,6 +286,13 @@
     "move.scratch": "Rascarse la oreja",
     "move.earShake": "Sacudir la cabeza",
     "move.loafRest": "Esconder las patas",
-    "pattern.tortie": "Carey y blanco"
+    "pattern.tortie": "Carey y blanco",
+    "cursor.followSpeed": "Velocidad",
+    "cursor.extraGap": "Distancia extra",
+    "cursor.typingOpacity": "Al escribir",
+    "menu.politeSpace": "Espacio cortés",
+    "animal.corgi": "Corgi",
+    "style.corgi": "Corgi",
+    "tab.app": "Aplicación"
   }
 }

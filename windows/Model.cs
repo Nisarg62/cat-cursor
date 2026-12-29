@@ -22,9 +22,9 @@ static class Store
 sealed class Settings
 {
     public string selected = "midnight", language = "", look = "yarn", toy = "yarn", voice = "auto";       // no language follows the computer
-    public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, typingAnim = false, naps = true, sounds = true, spotify = true;
+    public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, typingAnim = false, naps = true, sounds = true, spotify = true, autoUpdate = true;
     public volatile bool pauseInGames = true;
-    public double size = 72, opacity = 1, soundVolume = 0.5;
+    public double size = 72, opacity = 1, soundVolume = 0.5, followSpeed = 1, extraGap = 0, typingOpacity = 0;
     public string[] mutedSounds = Array.Empty<string>();
     /// Own recordings, by style. The cat's thread reads this, so it is replaced and never changed in place.
     public volatile Dictionary<string, Voice> voices = new Dictionary<string, Voice>();
@@ -52,6 +52,7 @@ sealed class Model
         var js = new JavaScriptSerializer(); string s = Path.Combine(Store.Folder, "settings.json"), l = Path.Combine(Store.Folder, "styles.json");
         try { if (File.Exists(s)) set = js.Deserialize<Settings>(File.ReadAllText(s)) ?? set; } catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is IOException) { }
         set.size = Math.Max(36, Math.Min(150, set.size)); set.opacity = Math.Max(0.3, Math.Min(1, set.opacity)); set.soundVolume = Math.Max(0.05, Math.Min(1, set.soundVolume));
+        set.followSpeed = Math.Max(0.5, Math.Min(3, set.followSpeed)); set.extraGap = Math.Max(0, Math.Min(100, set.extraGap)); set.typingOpacity = Math.Max(0, Math.Min(1, set.typingOpacity));
         set.mutedSounds = NormalizeMutedSounds(set.mutedSounds);
         set.voices = (set.voices ?? new Dictionary<string, Voice>()).Where(x => x.Value?.file != null && x.Value.file == Path.GetFileName(x.Value.file)).ToDictionary(x => x.Key, x => x.Value);      // only ever files in our own folder
         Lang.Use(set.language); Red = set.look != "parts";

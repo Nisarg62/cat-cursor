@@ -280,6 +280,18 @@ static class SelfTest
         c2.Edit(x => x.fur = "101010"); Check("a changed copy keeps the sound", c2.Current.id != "simba" && c2.Own?.on == true); c2.Remove(c2.Current); Check("deleting the copy leaves Simba's sound", File.Exists(mine)); c2.Select("simba"); c2.UseSound(rec); Check("a new sound replaces the old file", !File.Exists(mine) && c2.Own != null);
         c2.set.voices = new Dictionary<string, Voice> { ["simba"] = new Voice { file = "..\\outside.wav" } }; c2.Save(); Check("never plays files from elsewhere", new Model().Own == null); c2.set.voices = new Dictionary<string, Voice>(); c2.Select("midnight"); c2.Save();
         b1.AtLogin = true; bool on = b1.AtLogin; b1.AtLogin = false; Check("opens at sign-in, and can be turned off", on && !b1.AtLogin);
+        // Verify all 10 new idle moves trigger + 5-minute bedtime quilt/nightcap.
+        var idleCat = Fresh(); idleCat.allowSleep = false; idleCat.toy = Plaything.none;
+        var idleSeen = Go(320, idleCat, (t, i) => At(500, 500));
+        var wantMoves = new[] { Act.groom, Act.knead, Act.stretch, Act.wave, Act.ask, Act.coy, Act.sniff, Act.scratch, Act.earShake, Act.loafRest };
+        var missingMoves = wantMoves.Where(m => !idleSeen.Contains(m)).ToArray();
+        Check("all idle moves trigger", missingMoves.Length == 0, string.Join(",", missingMoves));
+        var napCat = Fresh(); napCat.allowSleep = true; napCat.toy = Plaything.none;
+        var napSeen = Go(45, napCat, (t, i) => At(500, 500));
+        Check("yawns before napping", napSeen.Contains(Act.yawn) && napCat.anim.act == Act.sleep && !napCat.anim.tuckedIn);
+        napCat.step(0.05, At(500, 500), 260);
+        Check("tucked in after 5 minutes", napCat.anim.act == Act.sleep && napCat.anim.tuckedIn);
+        Check("updater version compare", Updater.IsNewer("v1.0.6", new Version(1, 0, 5)) && !Updater.IsNewer("v1.0.5", new Version(1, 0, 5)) && !Updater.IsNewer("v1.0.4", new Version(1, 0, 5)));
         File.WriteAllText(path, log.ToString()); return ok;
     }
     sealed class Box { public MouseSample m; }

@@ -22,14 +22,50 @@ sealed class Follower
 {
     public readonly Animator anim = new Animator();
     public P2 pos = new P2(400, 400);
-    public double size = 1;             // points per rig unit
-    public bool allowSleep = true, allowLanding = true, spotifyOn = true, typingAnim = false;
+    public double size = 1, followSpeed = 1, extraGap = 0;             // points per rig unit
+    public bool allowSleep = true, allowLanding = true, spotifyOn = true, typingAnim = false, politeAvoid = false;
+    public double workL = -1e9, workR = 1e9, workB = -1e9, workT = 1e9;
     public Plaything toy = Plaything.none;      // what it plays with when nothing happens
     public double calm; double playFrom = 12, playFor = 15;   // calm: no mouse and no keyboard
     public double shrink = 1, idle, gap;
     public Act? cue;                    // set for the one frame where a move with a sound begins
+    public bool Avoiding => avoiding;
     P2? last, trail, downAt;            // trail: dragged behind the pointer like a leash, so the cat faces where it is going
+    bool avoiding; P2 avoidSpot, avoidAnchor; double avoidTime;
+    int lastAvoidDir = -1; readonly List<int> avoidBag = new List<int>();
     double velocity, scrollIdle = 9, dirX, runX, runStart, clock, cooldown, nextStretch = 14;
+    static readonly double[] CornerAngles = { 2.35, -2.35, 0.78, -0.78 };
+
+    P2 PickAvoidSpot(P2 anchor, double k)
+    {
+        double dist = Math.Max(34, 90 * k), pad = Math.Max(52, 125 * k), padTop = Math.Max(76, 165 * k);
+        double minX = workL + pad, maxX = workR - pad, minY = workB + pad, maxY = workT - padTop;
+        bool hasBounds = minX < maxX && minY < maxY;
+        bool Fits(P2 p) => !hasBounds || (p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY);
+        if (avoidBag.Count == 0)
+        {
+            avoidBag.AddRange(new[] { 0, 1, 2, 3 });
+            for (int i = avoidBag.Count - 1; i > 0; i--) { int j = (int)Math.Floor(random(0, i + 1)); int tmp = avoidBag[i]; avoidBag[i] = avoidBag[j]; avoidBag[j] = tmp; }
+            if (avoidBag[0] == lastAvoidDir) { int tmp = avoidBag[0]; avoidBag[0] = avoidBag[1]; avoidBag[1] = tmp; }
+        }
+        for (int i = 0; i < avoidBag.Count; i++)
+        {
+            int dir = avoidBag[i];
+            if (dir == lastAvoidDir) continue;
+            double a = CornerAngles[dir] + random(-0.14, 0.14), r = dist * random(0.95, 1.08);
+            var p = new P2(anchor.x + Math.Cos(a) * r, anchor.y + Math.Sin(a) * r);
+            if (Fits(p)) { avoidBag.RemoveAt(i); lastAvoidDir = dir; return p; }
+        }
+        for (int dir = 0; dir < CornerAngles.Length; dir++)
+        {
+            if (dir == lastAvoidDir) continue;
+            double a = CornerAngles[dir], r = dist;
+            var p = new P2(anchor.x + Math.Cos(a) * r, anchor.y + Math.Sin(a) * r);
+            if (Fits(p)) { lastAvoidDir = dir; return p; }
+        }
+        if (hasBounds) return new P2(Math.Max(minX, Math.Min(maxX, anchor.x + (anchor.x > (minX + maxX) * 0.5 ? -dist : dist))), Math.Max(minY, Math.Min(maxY, anchor.y + (anchor.y > (minY + maxY) * 0.5 ? -dist : dist))));
+        return new P2(anchor.x - dist * 0.7, anchor.y + dist * 0.7);
+    }
     double typingUntil, lastInputPulse = -1, nextRest = 11;
     P2 typingAnchor;
     bool seated;
@@ -127,13 +163,10 @@ sealed class Follower
         shrink += ((m.small ? 0.62 : 1) - shrink) * (1 - Math.Exp(-12 * dt));
         double k = size * shrink; var act = anim.act;
 
-        if (richIdle && typingAnim && act == Act.rise && !anim.finished && !button && m.scroll == 0 && clock >= typingUntil)
-        {
-            anim.turnRate = anim.push = 0; velocity = 0; anim.step((float)dt); return;
-        }
         if (richIdle && typingAnim && seated && !button && m.scroll == 0 && (act == Act.typing || act == Act.sit) && hypot(m.p.x - typingAnchor.x, m.p.y - typingAnchor.y) > 5)
         {
-            seated = false; anim.play(Act.rise); anim.step((float)dt); return;
+            seated = false;
+            anim.play(Act.rise);
         }
         if (act != Act.typing && act != Act.sit && clock >= typingUntil) seated = false;
 
@@ -152,18 +185,40 @@ sealed class Follower
         Act? shake = null;
         if (reversals.Count >= 5 && cooldown <= 0 && !m.left) { shake = reversals.Average(r => r.speed) > 1100 ? Act.fall : Act.purr; reversals.Clear(); cooldown = 3; }
 
-        // Where to look and stand: paws just behind the pointer.
+        // Where to look and stand: paws just behind the pointer, or politely tucked in a nearby corner while typing.
         P2 to = new P2(m.p.x - pos.x, m.p.y - pos.y); double dist = hypot(to.x, to.y);
-        var tail = trail ?? m.p; double px = m.p.x - tail.x, py = m.p.y - tail.y, leash = hypot(px, py), reachLeash = 12 * k;
-        trail = tail;
-        if (leash > reachLeash)
-        {
-            trail = new P2(m.p.x - px / leash * reachLeash, m.p.y - py / leash * reachLeash);
-            wanted = (float)Math.Atan2(py / 0.62, px);
-        }
-        // Settle facing the viewer, so the body never hides what the pointer is on for long.
-        else if (idle > 0.35 && !m.left && act != Act.fall && act != Act.purr) wanted = cos(wanted) <= 0 ? -2.35f : -0.8f;
+        scrollIdle = m.scroll != 0 ? 0 : scrollIdle + dt;
         bool locked = (act == Act.fall || act == Act.purr) && !anim.finished;
+        bool wantTypingAside = typingAnim && richIdle && (act == Act.typing || clock < typingUntil);
+        if (!wantTypingAside || click || button || m.scroll != 0 || m.busy || locked) avoiding = false;
+        else if (avoiding)
+        {
+            if (hypot(m.p.x - avoidAnchor.x, m.p.y - avoidAnchor.y) > 16) avoiding = false;
+            else avoidTime += dt;
+        }
+        else
+        {
+            avoiding = true; avoidAnchor = m.p; avoidTime = 0;
+            avoidSpot = PickAvoidSpot(m.p, k);
+        }
+        if (avoiding)
+        {
+            double ax = avoidSpot.x - pos.x, ay = avoidSpot.y - pos.y;
+            wanted = hypot(ax, ay) > 10 * k ? (float)Math.Atan2(ay / 0.62, ax) : (avoidSpot.x <= m.p.x ? -0.8f : -2.35f);
+            trail = m.p;
+        }
+        else
+        {
+            var tail = trail ?? m.p; double px = m.p.x - tail.x, py = m.p.y - tail.y, leash = hypot(px, py), reachLeash = 12 * k;
+            trail = tail;
+            if (leash > reachLeash)
+            {
+                trail = new P2(m.p.x - px / leash * reachLeash, m.p.y - py / leash * reachLeash);
+                wanted = (float)Math.Atan2(py / 0.62, px);
+            }
+            // Settle facing the viewer, so the body never hides what the pointer is on for long.
+            else if (idle > 0.35 && !m.left && act != Act.fall && act != Act.purr) wanted = cos(wanted) <= 0 ? -2.35f : -0.8f;
+        }
         if (!locked)
         {
             float turn = wrapAngle(wanted - anim.heading);
@@ -174,14 +229,22 @@ sealed class Follower
             anim.turnRate += (now / (float)dt - anim.turnRate) * (float)(1 - Math.Exp(-20 * dt));
         }
         else anim.turnRate = 0;
-        var g = Rig.ProjectGround(cos(anim.heading) * 33, sin(anim.heading) * 33);
-        double ex = m.p.x - g.x * k - pos.x, ey = m.p.y - (g.y * k - 1) - pos.y, err = hypot(ex, ey), speed = 0;
+        double ex, ey;
+        if (avoiding) { ex = avoidSpot.x - pos.x; ey = avoidSpot.y - pos.y; }
+        else
+        {
+            float offset = 33 + (float)extraGap;
+            var g = Rig.ProjectGround(cos(anim.heading) * offset, sin(anim.heading) * offset);
+            ex = m.p.x - g.x * k - pos.x; ey = m.p.y - (g.y * k - 1) - pos.y;
+        }
+        double err = hypot(ex, ey), speed = 0;
         gap = dist;
         // Busy spinning or purring: stay put, but glide along if the pointer leaves.
         double pullIn = locked ? Math.Max(0, 1 - 90 / Math.Max(err, 1)) : 1;
         if (pullIn > 0)
         {
-            double f = (1 - Math.Exp(-(m.left ? 22.0 : 11.0) * dt)) * pullIn;
+            double rate = avoiding ? 7.5 : m.left ? 22.0 : 11.0;
+            double f = (1 - Math.Exp(-rate * followSpeed * dt)) * pullIn;
             pos.x += ex * f; pos.y += ey * f; speed = err * f / dt;
         }
         double unit = speed / k;        // rig units per second
@@ -192,7 +255,6 @@ sealed class Follower
         anim.held = m.left || m.right || m.other;
         if (m.leftClicks > 0) downAt = m.p;
         if (!m.left) { downAt = null; dragging = false; } else if (downAt is P2 d && hypot(m.p.x - d.x, m.p.y - d.y) > 6) dragging = true;
-        scrollIdle = m.scroll != 0 ? 0 : scrollIdle + dt;
         bool moving = unit > 26 || err > 9 * k;
         bool running = unit > (act == Act.run ? 190 : 260);
         // Turning back towards the viewer moves the feet even with the pointer at rest.
@@ -252,7 +314,7 @@ sealed class Follower
             anim.play(ChooseIdle(calm < 20 ? EarlyMoves : RestMoves));
             nextRest = calm + random(16, 21);
         }
-        else if (idle > 6)
+        else if (idle > 6 || (avoiding && avoidTime > 1.2))
         {
             if (!richIdle && idle > nextStretch) { nextStretch = idle + random(14, 24); anim.play(Act.stretch, true); }
             else anim.play(Act.sit);
@@ -260,10 +322,10 @@ sealed class Follower
         else anim.play(Act.idle);
 
         anim.resting = calm > 5 && !seated && !playing;
-        anim.tuckedIn = richIdle && allowSleep && anim.act == Act.sleep && idle >= 1800;
+        anim.tuckedIn = richIdle && allowSleep && anim.act == Act.sleep && idle >= 300;
         anim.gait = anim.act == Act.run ? (float)Math.Min(3.4, Math.Max(2, unit / 120)) : (float)Math.Min(2.6, Math.Max(1.1, unit / 55));
         if (m.scroll != 0) anim.rollSpeed = clamp((float)Math.Abs(m.scroll) * 1.1f + 4, 4, 16) * (m.scroll > 0 ? -1 : 1);
         anim.step((float)dt);
     }
-    public void jump(P2 p) { pos = p; last = p; trail = null; }
+    public void jump(P2 p) { pos = p; last = p; trail = null; avoiding = false; }
 }

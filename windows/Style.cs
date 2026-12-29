@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 
 // Member names match the Mac app's styles.json, so styles can be shared between the two.
-enum Animal { cat, fox, bunny, bear, dog, hamster, picture, bird, hedgehog, godzilla, vader }      // the shader knows them by their place in this row
+enum Animal { cat, fox, bunny, bear, dog, hamster, picture, bird, hedgehog, godzilla, vader, corgi }      // the shader knows them by their place in this row
 // Styles are saved with these numbers, so they never change. 6 and 7 are hero suits, 13 is lihua, 14 is smoky, 15 is tortoiseshell and white.
 enum Pattern { solid = 0, tabby, tuxedo, patches, points, spots, suit = 6, hood = 7, belly = 8, stripe = 9, mantle = 10, piebald = 11, brows = 12, lihua = 13, smoky = 14, tortie = 15 }
 enum Accessory { none, collar, bow, santa, cape }
@@ -66,7 +66,7 @@ sealed class Style
     public static string[] PatternLabels(Animal a) => Made(a).Select(n => Lang.L("pattern." + n)).ToArray();
     public static string[] AccessoryLabels => Enum.GetNames(typeof(Accessory)).Select(n => Lang.L("wear." + n)).ToArray();
     public static string[] PowerLabels => Enum.GetNames(typeof(Power)).Select(n => Lang.L("power." + n)).ToArray();
-    public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "SQUEAK!", "HEY!", "SQUAWK!", "SQUEAK!", "ROAR!", "HEY!" }[(int)a];
+    public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "SQUEAK!", "HEY!", "SQUAWK!", "SQUEAK!", "ROAR!", "HEY!", "WOOF!" }[(int)a];
 
     public static readonly Style[] Builtins = {
         new Style { id = "midnight" },
@@ -79,6 +79,7 @@ sealed class Style
         new Style { id = "bunny", name = "Bunny", animal = Animal.bunny, fur = "FFF9F3", fur2 = "F3DCD3", eye = "3A2B2B", pupil = "241919", pupilSize = 0.9f, outline = "D9C6BF", inner = "F6B8BE", nose = true, accent = "F08CA0", word = "SQUEAK!" },
         new Style { id = "bear", name = "Bear", animal = Animal.bear, fur = "8A5A3A", fur2 = "D9B48C", eye = "20130C", pupil = "160C07", pupilSize = 0.9f, eyeSize = 0.8f, inner = "D9B48C", nose = true, chub = 1.18f, word = "ROAR!" },
         new Style { id = "puppy", name = "Puppy", animal = Animal.dog, pattern = Pattern.patches, fur = "FFF4E2", fur2 = "A86A3D", eye = "2A1B12", pupil = "1B110B", pupilSize = 0.9f, outline = "CDB79C", inner = "A86A3D", nose = true, accessory = Accessory.collar, accessoryColor = "3E8EDE", word = "WOOF!" },
+        new Style { id = "corgi", name = "Corgi", animal = Animal.corgi, pattern = Pattern.tuxedo, fur = "CA8C51", fur2 = "FFFAEF", inner = "87512F", eye = "39271F", pupil = "161419", eyeSize = 0.91f, pupilSize = 0.94f, outline = "EFDCC1", nose = true, chub = 1.04f, accessory = Accessory.collar, accessoryColor = "C51932", word = "WOOF!" },
         new Style { id = "jenday", name = "Jenday", animal = Animal.bird, breed = 1, fur = "3E9B3F", fur2 = "FFCE38", eye = "FFFFFF", pupil = "1A1210", pupilSize = 0.68f, inner = "F2662B", accent = "FF8A2A", accessoryColor = "D8392F", tail = 1.12f, word = "SQUAWK!" },
         new Style { id = "conure", name = "Conure", animal = Animal.bird, fur = "62A83A", fur2 = "FFCB3D", eye = "FFFFFF", pupil = "1A1210", pupilSize = 0.66f, inner = "F39A72", accent = "FFB72E", word = "SQUAWK!" },
         // Hamsters: `inner` also colours bare paws and the stub of a tail.

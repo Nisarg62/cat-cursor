@@ -17,7 +17,7 @@
     <ApplicationManifest Condition="'$(UiAccess)' == 'true'">app.uiaccess.manifest</ApplicationManifest>
     <ApplicationManifest Condition="'$(UiAccess)' != 'true'">app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="Exists('cat.ico')">cat.ico</ApplicationIcon>
-    <Version>1.0.1</Version>
+    <Version>1.0.5</Version>
     <Product>Cat Cursor</Product>
     <AssemblyTitle>Cat Cursor</AssemblyTitle>
     <Company>brocketdesign</Company>
@@ -28,6 +28,7 @@
     <Reference Include="WindowsFormsIntegration" />
     <Reference Include="UIAutomationClient" />
     <Reference Include="UIAutomationTypes" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <EmbeddedResource Include="*.hlsl" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\Languages\*.json" LogicalName="lang.%(Filename)%(Extension)" WithCulture="false" />
     <EmbeddedResource Include="..\Sounds\*.wav" LogicalName="%(Filename)%(Extension)" />

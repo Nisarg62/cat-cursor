@@ -286,6 +286,13 @@
     "move.scratch": "挠耳朵",
     "move.earShake": "甩头",
     "move.loafRest": "揣爪子",
-    "pattern.tortie": "玳瑁白"
+    "pattern.tortie": "玳瑁白",
+    "cursor.followSpeed": "跟随速度",
+    "cursor.extraGap": "额外间距",
+    "cursor.typingOpacity": "打字时可见度",
+    "menu.politeSpace": "悬停自动让位",
+    "animal.corgi": "柯基",
+    "style.corgi": "柯基",
+    "tab.app": "应用"
   }
 }

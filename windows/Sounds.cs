@@ -50,7 +50,7 @@ static class Sounds
         ("voice-bird", "Bird"), ("voice-picture", "Pop"), ("off", "Silent")
     };
     public static int VoiceIndex(string id) => Math.Max(0, Array.FindIndex(Voices, v => v.id == id));
-    public static readonly string[] Names = new[] { "tap", "tap2", "roll", "purr", "purr-hamster", "fall" }.Concat(Enum.GetNames(typeof(Animal)).Where(a => a != "hedgehog" && a != "godzilla" && a != "vader").Select(a => "voice-" + a)).Concat(Voices.Select(v => v.id).Where(id => id.StartsWith("voice-"))).Distinct().ToArray();
+    public static readonly string[] Names = new[] { "tap", "tap2", "roll", "purr", "purr-hamster", "fall" }.Concat(Enum.GetNames(typeof(Animal)).Where(a => a != "hedgehog" && a != "godzilla" && a != "vader" && a != "corgi").Select(a => "voice-" + a)).Concat(Voices.Select(v => v.id).Where(id => id.StartsWith("voice-"))).Distinct().ToArray();
     public static string Name(Act a, Animal n, string voice = "auto")
     {
         var kind = SoundEffects.Of(a);
@@ -62,7 +62,7 @@ static class Sounds
             case SoundEffect.roll: case SoundEffect.purr: case SoundEffect.fall: return a.ToString();
             case SoundEffect.voice:
                 var id = Voices[VoiceIndex(voice)].id;
-                if (id == "auto") return "voice-" + (n == Animal.godzilla ? Animal.bear : n == Animal.vader ? Animal.picture : n == Animal.hedgehog ? Animal.bunny : n);
+                if (id == "auto") return "voice-" + (n == Animal.godzilla ? Animal.bear : n == Animal.vader ? Animal.picture : n == Animal.hedgehog ? Animal.bunny : n == Animal.corgi ? Animal.dog : n);
                 return id == "off" ? null : id;
             default: return null;
         }

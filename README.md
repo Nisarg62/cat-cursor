@@ -6,7 +6,7 @@ Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fo
 
 **[Download for Mac](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor.zip)** · macOS 14 or later, Apple Silicon and Intel
 
-**[Download for Windows](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor-Windows.zip)** · Windows 10 or 11, new and a little less tested
+**[Download for Windows](https://github.com/Nisarg62/cat-cursor/releases/latest/download/Cat-Cursor-Windows.zip)** · Windows 10 or 11 (portable unsigned build)
 
 [Watch the video](https://github.com/brocketdesign/cat-cursor/releases/latest/download/cat-cursor-square.mp4)
 
@@ -23,7 +23,18 @@ Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fo
 
 There is nothing else to install. The cat's icon sits next to the clock, and Control-Alt-Shift-C turns it on or off. To remove the app, quit it from that icon and delete the file.
 
-On Windows, **Hide in full-screen and borderless games** hides the cat while the focused window fills a monitor or a borderless window fills its work area. Chromium and Firefox windows keep the cat. Other full-screen apps can also trigger hiding.
+On Windows, **Hide in full-screen and borderless games** hides the cat while the focused window fills a monitor. Desktop apps (Discord, WhatsApp, Steam UI, Explorer, Terminal) and browsers keep the cat visible; fullscreen browser videos (like YouTube) gently fade it out while idle and bring it back when you move the mouse. It also pauses while **Snipping Tool** is the active window.
+
+Your Windows settings and custom styles are stored in `%APPDATA%\Cat Cursor\` (`settings.json` and `styles.json`).
+
+### What's New in This Windows Fork
+
+- **More characters & coats on Windows:** **Corgi**, **Jenday & Green-cheeked conures**, **6 pet rodents**, **Lihua** brown tabby, **Simba** + **Long fur** slider, **Hedgehog**, **Godzilla**, **Darth Vader**, all **6 superheroes** with powers, and the **Tortoiseshell and white** (`tortie`) cat coat pattern.
+- **Spotify reactions:** Reacts to Spotify desktop playback via Core Audio peak metering (no audio recording). After ~15 s idle, the pet dances with volume-scaled head bobs, sways, paw lifts, and floating music notes. Toggle with **`Shift + Caps Lock`** or **Cursor → Dance to Spotify music**.
+- **Typing animation & visibility:** Optional **Sit and tap paws while I type** alongside **Step aside while I type**. When active, the pet hops to a nearby corner (non-repeating), sits and taps its paws at your chosen **Typing visibility** opacity, and smoothly returns when you move the mouse.
+- **Richer idle animations & bedtime:** 10 new moves for four-legged pets (`groom`, `knead`, `yawn`, `wave`, `ask`, `coy`, `sniff`, `scratch`, `earShake`, `loafRest`), 4 rotating nap poses, and a stitched blue **quilt + nightcap** after 5 minutes of idle sleep.
+- **Cursor tuning sliders:** **Follow speed** (50–300%), **Extra distance** (0–100), **Typing visibility** (0–100%), **per-sound-effect toggles**, voice selector/preview, and **Size** picker in the tray menu.
+- **Themed tray menu & polish:** Yarn/Parts rounded menu with scrollable Style list, DWM VSync animations, no submenu flicker, native display refresh rate (`DwmFlush`), hardware-plane dot cursor, GitHub **auto-update / update check** (`Updater.cs`), and optional `UIAccess` install scripts (`windows/Install-UIAccess.ps1`).
 
 ## Turning it off
 
@@ -93,7 +104,7 @@ The settings come in two designs, red yarn and golden cat parts. Switch between 
 | `Play.swift` | The two designs of the settings, and the Mac menu |
 | `Lang.swift` | Languages, with one file each in `Languages/` |
 
-The Windows version is in `windows/` (C#, no extra packages). `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
+The Windows version is in `windows/` (C#, no extra packages). `dotnet build windows -c Release -p:UiAccess=false -o windows/out` makes the portable unsigned build; omitting `-p:UiAccess=false` builds with `uiAccess="true"` for local use with `windows/Install-UIAccess.ps1`. GitHub builds and tests every change.
 
 On a Mac, your own styles are saved in `~/Library/Application Support/Cat Cursor/styles.json`. `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` runs the checks without moving your pointer. `promo/` draws the video and pictures, and `promo/sound.py` makes every sound and the music.
 

@@ -286,6 +286,13 @@
     "move.scratch": "Se gratter l’oreille",
     "move.earShake": "Secouer la tête",
     "move.loafRest": "Rentrer les pattes",
-    "pattern.tortie": "Écaille de tortue et blanc"
+    "pattern.tortie": "Écaille de tortue et blanc",
+    "cursor.followSpeed": "Vitesse de suivi",
+    "cursor.extraGap": "Distance en plus",
+    "cursor.typingOpacity": "Pendant la saisie",
+    "menu.politeSpace": "Espace discret",
+    "animal.corgi": "Corgi",
+    "style.corgi": "Corgi",
+    "tab.app": "Application"
   }
 }

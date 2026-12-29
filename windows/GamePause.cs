@@ -14,6 +14,30 @@ static class GamePause
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+
+    /// True when Snipping Tool or ScreenClippingHost is the active foreground window
+    /// (covers Win+Shift+S, PrtSc on Windows 11, and the Snipping Tool app window).
+    /// Does not hide the pet during Discord/OBS screen sharing.
+    public static bool IsScreenshotPicker(IntPtr window)
+    {
+        if (window == IntPtr.Zero) return false;
+        GetWindowThreadProcessId(window, out uint pid);
+        if (pid == 0) return false;
+        try
+        {
+            using (var p = System.Diagnostics.Process.GetProcessById((int)pid))
+            {
+                string n = p.ProcessName;
+                return n.Equals("ScreenClippingHost", StringComparison.OrdinalIgnoreCase) ||
+                       n.Equals("SnippingTool", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    }
 
     /// Compare the drawable area with the entire monitor, including the taskbar.
     /// A maximized window's outer frame can extend beyond the monitor.

@@ -27,7 +27,7 @@ static class Acts
             case Act.knead: return 3.6f;
             case Act.yawn: return 2.4f;
             case Act.wave: return 1.25f;
-            case Act.rise: return 0.56f;
+            case Act.rise: return 0.22f;
             case Act.ask: return 2.8f;
             case Act.coy: return 1.75f;
             case Act.sniff: return 2.55f;

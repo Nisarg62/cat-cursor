@@ -293,6 +293,13 @@
     "move.scratch": "Scratch ear",
     "move.earShake": "Shake head",
     "move.loafRest": "Tuck paws",
-    "pattern.tortie": "Tortoiseshell and white"
+    "pattern.tortie": "Tortoiseshell and white",
+    "cursor.followSpeed": "Follow speed",
+    "cursor.extraGap": "Extra distance",
+    "cursor.typingOpacity": "Typing visibility",
+    "menu.politeSpace": "Polite space",
+    "animal.corgi": "Corgi",
+    "style.corgi": "Corgi",
+    "tab.app": "App"
   }
 }

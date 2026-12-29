@@ -67,6 +67,16 @@ static class Toy
             case "volume": Oval(dark, null, 14, 26, 4 + 3 * f, 4 + 3 * f); for (int i = 0; i < 3; i++) { double x = 23 + i * 7, h = 7 + i * 4; g.DrawGeometry(null, Line(B(s.pupil, f > i * 0.33 ? 1 : 0.15), 4), Bow(x, 26 - h, x + 7, 26, x, 26 + h)); } break;
             case "coat": { var r = new Rect(8, 11, 36, 30); g.DrawRoundedRectangle(fur, rim, r, 12, 12); g.PushClip(new RectangleGeometry(r, 12, 12)); foreach (double x in new[] { 17.0, 26, 35 }) g.DrawGeometry(null, Line(two, 4.5), Bow(x + 3, 9, x - 4, 20, x + 1, 30)); g.Pop(); break; }
             case "extras": { var k = B(s.accessoryColor); foreach (var p in new[] { Poly(26, 26, 8, 15, 8, 37), Poly(26, 26, 44, 15, 44, 37) }) { g.DrawGeometry(null, Line(shade, 6), p); g.DrawGeometry(k, Line(k, 4), p); } Oval(k, Line(B("000000", 0.35), 1.5), 26, 26, 6, 6); break; }
+            case "gear":
+                for (int i = 0; i < 8; i++)
+                {
+                    double a = i * Math.PI / 4;
+                    g.DrawLine(Line(shade, 8.5), new Point(26 + Math.Cos(a) * 11, 26 + Math.Sin(a) * 11), new Point(26 + Math.Cos(a) * 17.5, 26 + Math.Sin(a) * 17.5));
+                    g.DrawLine(Line(dark, 6), new Point(26 + Math.Cos(a) * 11, 26 + Math.Sin(a) * 11), new Point(26 + Math.Cos(a) * 17.5, 26 + Math.Sin(a) * 17.5));
+                }
+                Oval(dark, rim, 26, 26, 13.5, 13.5);
+                Oval(B("FFFFFF"), null, 26, 26, 5.5, 5.5);
+                break;
         }
         g.Pop();
     }
