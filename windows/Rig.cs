@@ -279,6 +279,20 @@ sealed partial class Rig
         Add(pose.chest, cr * (ham ? 1 : 0.92f), neckEnd, (ham ? mix(18.5f, 15.5f, rod.length) : 13) * hs, Part.neck, ham ? 14 : 9, dorsal);
         float R = 19 * hs;
         Add(H(-1.5f, 0, 2), 18 * hs, H(3, 0, -3), 16 * hs, Part.head, ham ? 14 : 8, U);
+        if (s.pattern == Pattern.tortie && s.animal == Animal.cat)
+        {
+            var bib = pose.chest + axis * (cr * 0.83f) - dorsal * 2;
+            Add(bib, 14, bib - dorsal * 15 + axis * 3, 4, Part.neck, 4, dorsal, side: 2);
+            foreach (float side in new[] { -1f, 1f })
+            {
+                Add(H(1, side * 12, -3), 7, H(0, side * 22, -5), 0.7f, Part.head, 2, U);
+                Add(H(0, side * 11, -7), 6, H(-1, side * 19, -12), 0.6f, Part.head, 2, U);
+                var edge = bib + new V3(0, side * 7, 0);
+                Add(edge, 6, edge + new V3(0, side * 7, 0) - dorsal * 9, 1, Part.neck, 2, dorsal, side: 2);
+                var flank = pose.chest + new V3(0, side * cr * 0.7f, 0);
+                Add(flank, 7, flank - axis * 12 + new V3(0, side * 9, 0), 0.8f, Part.body, 3, dorsal, side: 3);
+            }
+        }
         bool fox = s.animal == Animal.fox;
         if (fox || s.animal == Animal.dog) Add(H(8, 0, -6), 10 * hs, H(fox ? 23 : 19, 0, -7), (fox ? 3.2f : 7) * hs, Part.muzzle, 5, U);
         if (s.animal == Animal.bear) Add(H(8, 0, -6), 9 * hs, H(15, 0, -6), 7 * hs, Part.muzzle, 3, U);
@@ -345,13 +359,15 @@ sealed partial class Rig
             // In the running wheel the tail follows the rim up and over.
             float curl = mix(pose.tailCurl * droop, 0.15f, pose.tailIn); el = mix(el, 1.05f + 0.35f * bushy, pose.tailIn);
             const int n = 18; tailAt = new List<(V3, float)>(); float seg = (ham ? 6 + 62 * rod.tail : 60 * s.tail) * (1 - pose.tuck * 0.55f) / n;
-            float Rad(float t) => (ham ? 3.5f - 1.9f * t : 5.2f - 2.2f * t) + (s.fluff - 1) * 4.2f * sin(PI * min(1, 0.12f + t * 0.86f)) + (t == 0 ? 0.8f : 0);
+            float Rad(float t) => s.pattern == Pattern.tortie && s.animal == Animal.cat
+                ? 5.1f + (s.fluff - 1) * (3.4f + 1.4f * sin(PI * t)) - 6.7f * smooth((t - 0.74f) / 0.32f) * min(1, s.fluff / 2)
+                : (ham ? 3.5f - 1.9f * t : 5.2f - 2.2f * t) + (s.fluff - 1) * 4.2f * sin(PI * min(1, 0.12f + t * 0.86f)) + (t == 0 ? 0.8f : 0);
             for (int i = 0; i < n; i++)
             {
                 var q = tp + new V3(-cos(el) * cos(sd), cos(el) * sin(sd), sin(el)) * seg;
                 if (!rolling) q.z = max(q.z, 4.5f);
                 float t0 = (float)i / n, t1 = (float)(i + 1) / n;
-                Add(tp, Rad(t0), q, Rad(t1), Part.tail, i == 0 ? 7 : 1.5f, new V3(-1, 0, 0), t0, t1);
+                Add(tp, Rad(t0), q, Rad(t1), Part.tail, i == 0 ? 7 : 1.5f, s.pattern == Pattern.tortie && s.animal == Animal.cat ? new V3(sin(sd), cos(sd), 0) : new V3(-1, 0, 0), t0, t1);
                 tp = q; tail.Add(Flat(q)); tailAt.Add((q, Rad(t1)));
                 // Curls more towards the tip, with a slow wave running down it.
                 float w = (float)i / (n - 1), share = 7f / n * (0.55f + 0.9f * w);

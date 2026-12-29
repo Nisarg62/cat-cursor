@@ -341,8 +341,56 @@ float4 shade(float2 at, int4 share) {
                 if (part == 2 && hh > 0) m = (1 - smoothstep(.10, .13, abs(l) + (f < 0 ? 0.0 : max(0.0, .45 - uu) * .5))) * step(f < 0 ? -.8 : .0, uu);
                 if (part == 9) m = 1 - pale;
             }
+        } else if (pat == 15) {                                                // tortoiseshell and white
+            if (part == 0 || (part == 9 && T < .44)) {
+                Prim body = pr[0];
+                float3 spine = body.b.xyz - body.a.xyz;
+                float3 surface = float3(p, best) - body.a.xyz;
+                float x = dot(surface, spine) / max(dot(spine, spine), .001);
+                float y = dot(surface, body.up.xyz) / body.a.w;
+                float side = dot(surface, cross(body.up.xyz, normalize(spine + float3(0, 0, 1e-4)))) / body.a.w;
+                float flank = smoothstep(-.85, .85, side);
+                float edge = .27 + .34 * flank - .32 * y + .09 * sin(4 * y + side);
+                float haunch = 1 - smoothstep(edge - .27, edge + .22, x);
+                float saddle = smoothstep(.32, .98, y) * smoothstep(-.38, .26, x);
+                m = (.08 + (.35 + .10 * flank) * haunch * smoothstep(-.32, .19, x)) * (1 - .85 * saddle);
+                m *= 1 - smoothstep(.44, .89, x);
+                m += .12 * (1 - smoothstep(.04, .31, abs(x + .37 * y - .63))) * saturate(-side);
+            }
+            if (part == 2 && hh > 0) {
+                float brow = length(float2((l + .71) * 1.6, (uu - .18 + .24 * l) * 2.1));
+                float fleck = length(float2((l - .6) * 3.3, (uu + .22 - .28 * (l - .6)) * 8));
+                float temple = length(float2((l + .43) * .94, uu - .03));
+                float copper = (1 - smoothstep(.62, 1, brow)) * (1 - .76 * smoothstep(.28, .76, temple));
+                m = max(copper, .84 * (1 - smoothstep(.6, 1, fleck))) * smoothstep(-.32, .18, f);
+            }
+            if (part == 4 && w.info.w < 0) m = smoothstep(.47, .56, T);
+            if (part == 6) m = .72 * smoothstep(.56, .72, T);
+            if (part == 9) {
+                float strand = T + .085 * dorsal;
+                float root = smoothstep(.09, .43, T);
+                float plume = .05 + (.39 - .09 * dorsal) * (1 - smoothstep(.31, .74, strand));
+                m = lerp(m, plume, root);
+                m += smoothstep(.78, .98, T) * (.39 + .12 * dorsal);
+            }
         }
         col = lerp(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
+        if (pat == 15) {
+            float bib = 0;
+            if (part == 0 && w.info.w != 3) bib = smoothstep(.59, .83, -dorsal + .12 * sin(9 * T)) * smoothstep(.16, .54, T);
+            if (part == 1) bib = w.info.w == 2 ? 1 : smoothstep(-.12, .08, -dorsal);
+            if (part == 7) bib = 1;
+            if (part == 4 || part == 6) bib = smoothstep(.75, .8, T);
+            if (part == 2 && hh > 0) {
+                float pad = smoothstep(-.53, -.23, l) * (1 - smoothstep(-.16, .045, l));
+                float edge = .49 + .48 * sqrt(l * l + .012) - .257 * pad;
+                float feather = max(.055, aa / u.headC.w * .68);
+                bib = smoothstep(edge - feather, edge + feather, -uu) * smoothstep(.12, .45, f);
+            }
+            col = lerp(col, float3(1, .975, .94), bib);
+            col *= .83 + .17 * saturate(nrm.z + .45 * nrm.y);
+            if (part == 9) col = lerp(u.fur.rgb, u.fur2.rgb, clamp(m, 0.0, 1.0)) * (.96 + .04 * nrm.z);
+        }
         if (pat == 6 || pat == 7) {                                            // boots and belt in the cape's colour
             float ac = part == 7 ? 1.0 : (part == 4 || part == 6) ? smoothstep(.70, .74, T) : part == 0 ? 1 - smoothstep(.055, .075, abs(T - .30)) : 0.0;
             col = lerp(col, u.acc.rgb, ac);

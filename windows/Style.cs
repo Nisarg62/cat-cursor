@@ -6,8 +6,8 @@ using System.Reflection;
 
 // Member names match the Mac app's styles.json, so styles can be shared between the two.
 enum Animal { cat, fox, bunny, bear, dog, hamster, picture, bird, hedgehog, godzilla, vader }      // the shader knows them by their place in this row
-// Styles are saved with these numbers, so they never change. 6 and 7 are hero suits, 13 is lihua, 14 is smoky.
-enum Pattern { solid = 0, tabby, tuxedo, patches, points, spots, suit = 6, hood = 7, belly = 8, stripe = 9, mantle = 10, piebald = 11, brows = 12, lihua = 13, smoky = 14 }
+// Styles are saved with these numbers, so they never change. 6 and 7 are hero suits, 13 is lihua, 14 is smoky, 15 is tortoiseshell and white.
+enum Pattern { solid = 0, tabby, tuxedo, patches, points, spots, suit = 6, hood = 7, belly = 8, stripe = 9, mantle = 10, piebald = 11, brows = 12, lihua = 13, smoky = 14, tortie = 15 }
 enum Accessory { none, collar, bow, santa, cape }
 
 /// What tells one pet rodent from another, all from 0 to 1. All zero is a hamster; long, pointed and with a tail is a rat.
@@ -58,9 +58,9 @@ sealed class Style
     public Rodent? Kin => animal == Animal.hamster ? Build : (Rodent?)null;      // for the Animator: who moves like a rodent
     public bool BarePaws => pinkPaws ?? (pattern == Pattern.belly || pattern == Pattern.mantle || pattern == Pattern.piebald);
     public bool BareTail => fluff < 1.3f && (BarePaws || Build.tail > 0.02f);
-    /// The patterns to choose from. Two of them are drawn on a rodent's body only.
-    public static Pattern[] Made(Animal a) => ((Pattern[])Enum.GetValues(typeof(Pattern))).Where(p => a == Animal.hamster || p != Pattern.piebald && p != Pattern.brows).ToArray();
-    public void FitPattern() { if (!Made(animal).Contains(pattern)) pattern = pattern == Pattern.piebald ? Pattern.patches : Pattern.belly; }
+    /// The patterns to choose from. Two of them are drawn on a rodent's body only; tortie is cat only.
+    public static Pattern[] Made(Animal a) => ((Pattern[])Enum.GetValues(typeof(Pattern))).Where(p => (a == Animal.hamster || p != Pattern.piebald && p != Pattern.brows) && (a == Animal.cat || p != Pattern.tortie)).ToArray();
+    public void FitPattern() { if (!Made(animal).Contains(pattern)) pattern = pattern == Pattern.piebald || pattern == Pattern.tortie ? Pattern.patches : Pattern.belly; }
 
     public static string[] AnimalLabels => Enum.GetNames(typeof(Animal)).Select(n => Lang.L("animal." + n)).ToArray();
     public static string[] PatternLabels(Animal a) => Made(a).Select(n => Lang.L("pattern." + n)).ToArray();
