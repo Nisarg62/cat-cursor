@@ -166,6 +166,12 @@ static class SelfTest
         File.WriteAllText(setFile, "{\"sounds\":true,\"mutedSounds\":[\"purr\",\"unknown_sound\",null]}");
         var mixed = new Model(); Check("unknown muted sound keys are ignored", !mixed.IsSoundEnabled(SoundEffect.purr) && mixed.IsSoundEnabled(SoundEffect.click) && mixed.IsSoundEnabled(SoundEffect.roll) && mixed.IsSoundEnabled(SoundEffect.fall) && mixed.IsSoundEnabled(SoundEffect.voice));
         b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); foreach (var k in SoundEffects.All) b1.SetSoundEnabled(k, true); b1.Save();
+        b1.Select("lihua");
+        Check("Lihua has its own coat", b1.Current.id == "lihua" && b1.Current.IsBuiltin && b1.Current.animal == Animal.cat && b1.Current.Coat == Pattern.lihua);
+        var coat = Style.FromJson(js.Deserialize<Dictionary<string, object>>(js.Serialize(b1.Current.ToJson())));
+        Check("Lihua saves as a tabby for older apps", coat.pattern == Pattern.tabby && coat.Coat == Pattern.lihua);
+        coat.Coat = Pattern.tabby;
+        Check("ordinary tabby clears Lihua markings", coat.Coat == Pattern.tabby && !coat.ToJson().ContainsKey("tabbyVariant"));
         var en = Lang.English.texts; var ids = Lang.All.Where(l => l.file == null).Select(l => l.id).ToArray(); Check("ships five languages", new[] { "en", "zh-Hans", "fr", "ja", "es" }.All(ids.Contains), string.Join(" ", ids));
         foreach (var l in Lang.All.Where(l => l.file == null && l.id != "en")) { var gone = en.Keys.Where(k => Language.Base(k) == k && !l.texts.ContainsKey(k)).ToArray(); Check(l.code + " is complete", gone.Length == 0, string.Join(" ", gone)); }
         var need = Enum.GetNames(typeof(Act)).Select(x => "move." + x).Concat(new[] { "sound.title" }).Concat(Enum.GetNames(typeof(SoundEffect)).Select(x => "sound." + x)).Concat(Enum.GetNames(typeof(Plaything)).Select(x => "toy." + x)).Concat(Enum.GetNames(typeof(Animal)).Select(x => "animal." + x)).Concat(Enum.GetNames(typeof(Pattern)).Select(x => "pattern." + x)).Concat(Enum.GetNames(typeof(Accessory)).Select(x => "wear." + x)).Concat(Style.Builtins.Select(x => "style." + x.id)).Where(k => !en.ContainsKey(k)).ToArray(); Check("every move and style has a text", need.Length == 0, string.Join(" ", need));
@@ -282,7 +288,7 @@ static class SelfTest
                 Studio.Snap(s.Languages(), Path.Combine(dir, l.id + "-picker-" + look + ".png"));
             }
             s.Dress("yarn"); model.Select("frog"); s.OpenTab(0); Wait(0.2); s.Snap(Path.Combine(dir, l.id + "-emoji.png"));
-            foreach (var id in new[] { "midnight", "bunny" }) using (var i = Still.Image(Style.Builtins.First(x => x.id == id), Act.meow, 0.5f)) i.Save(Path.Combine(dir, l.id + "-says-" + id + ".png"), ImageFormat.Png);
+            foreach (var id in new[] { "midnight", "bunny", "lihua" }) using (var i = Still.Image(Style.Builtins.First(x => x.id == id), Act.meow, 0.5f)) i.Save(Path.Combine(dir, l.id + "-says-" + id + ".png"), ImageFormat.Png);
         }
         Check("switches languages while open", bad == null && model.custom.Count == 0, bad); step = "language menu"; var menu = s.Languages(); Check("the picker lists every language", Studio.Count(menu, "language") == Lang.All.Count + 1, Studio.Count(menu, "language")); s.OpenLanguages(true); Wait(0.3); Check("the picker opens", s.LanguagesOpen); Shot(Path.Combine(dir, "picker-screen.png")); s.OpenLanguages(false); Wait(0.3); Check("the picker closes", !s.LanguagesOpen && bad == null, bad); model.Speak("en");
         step = "own styles"; model.Select("fox"); model.Edit(x => x.fur = "3366FF"); model.Add(Style.Surprise()); Wait(0.6); s.Snap(Path.Combine(dir, "studio-own.png"));
