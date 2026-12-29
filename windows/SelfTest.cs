@@ -264,10 +264,10 @@ static class SelfTest
         var later = Json("{\"id\":\"X\",\"name\":\"Later\",\"accessory\":\"jetpack\",\"fur\":\"112233\"}"); Check("something unknown doesn't lose the style", later.name == "Later" && later.fur == "112233" && later.accessory == Accessory.none);
         foreach (var x in Style.Builtins)
         {
-            var p = new Powers(); bool hero = x.hero != Power.none; f = Fresh(); int most = 0;
-            void Run(double secs, Func<double, int, MouseSample> g) { for (int i = 0; i < (int)(secs * 60); i++) { f.step(1 / 60.0, g(i / 60.0, i)); p.Step(1 / 60.0, x.hero, x, f.pos, 0.72, f.anim.act, f.cue, f.pos); most = Math.Max(most, p.Sparks(x, 0.72).Count); } }
-            Run(3, (t, i) => At(500 + 700 * Math.Sin(t * 4), 500 + 300 * Math.Cos(t * 5))); int behind = most; Run(3, (t, i) => At(500, 500)); most = 0; Run(0.4, (t, i) => { var m = At(500, 500); m.leftClicks = i == 2 ? 1 : 0; return m; });
-            Check(x.name + ": trail and tap", hero ? behind > 15 && most > 3 : behind == 0 && most == 0, $"trail {behind}, tap {most}"); Run(45, (t, i) => At(500, 500)); Check(x.name + ": nothing left while asleep", p.Empty);
+            var p = new Powers(); bool hero = x.hero != Power.none; f = Fresh(); int mostSparks = 0;
+            void Run(double secs, Func<double, int, MouseSample> g) { for (int i = 0; i < (int)(secs * 60); i++) { f.step(1 / 60.0, g(i / 60.0, i)); p.Step(1 / 60.0, x.hero, x, f.pos, 0.72, f.anim.act, f.cue, f.pos); mostSparks = Math.Max(mostSparks, p.Sparks(x, 0.72).Count); } }
+            Run(3, (t, i) => At(500 + 700 * Math.Sin(t * 4), 500 + 300 * Math.Cos(t * 5))); int behind = mostSparks; Run(3, (t, i) => At(500, 500)); mostSparks = 0; Run(0.4, (t, i) => { var m = At(500, 500); m.leftClicks = i == 2 ? 1 : 0; return m; });
+            Check(x.name + ": trail and tap", hero ? behind > 15 && mostSparks > 3 : behind == 0 && mostSparks == 0, $"trail {behind}, tap {mostSparks}"); Run(45, (t, i) => At(500, 500)); Check(x.name + ": nothing left while asleep", p.Empty);
         }
         // Long fur, and own recordings
         var fluffy = Style.Builtins.First(x => x.id == "simba"); int parts = 0;
