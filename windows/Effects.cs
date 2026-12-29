@@ -23,7 +23,7 @@ static class Effects
     }
     static readonly Dictionary<string, FontFamily> fonts = new Dictionary<string, FontFamily>();
 
-    public static bool Active(Animator a) => a.burstTime >= 0 || a.toyShow > 0.02f || a.bedShow > 0.02f || a.act == Act.leftPaw || a.act == Act.rightPaw || a.act == Act.bothPaws || a.act == Act.sleep || a.act == Act.meow || a.act == Act.purr || a.act == Act.fall;
+    public static bool Active(Animator a, Style s = null) => s?.animal == Animal.vader || a.burstTime >= 0 || a.toyShow > 0.02f || a.bedShow > 0.02f || a.act == Act.leftPaw || a.act == Act.rightPaw || a.act == Act.bothPaws || a.act == Act.sleep || a.act == Act.meow || a.act == Act.purr || a.act == Act.fall;
 
     /// Sets up `g` so that canvas units, y up, land on the picture.
     public static void Setup(Graphics g, int h, float scale, float ox = 0, float oy = 0)
@@ -41,6 +41,7 @@ static class Effects
         float t = a.t, hx = f.head.x, top = f.earTop.y; var accent = Style.Rgb(s.accent);
         if (a.toyShow > 0.02f) Toys.Draw(g, a);
         if (a.bedShow > 0.02f) Bed(g, a);
+        Weapon(g, a, f, s);
         switch (a.act)
         {
             case Act.roll:
@@ -49,6 +50,7 @@ static class Effects
                 break;
             case Act.leftPaw: case Act.rightPaw: case Act.bothPaws:
             {
+                if (s.animal == Animal.godzilla || s.animal == Animal.vader) break;
                 float k = (t - 0.03f) / 0.3f; if (k <= 0 || k >= 1) break;
                 double way = Math.Atan2(Math.Sin(a.heading) * 0.42, Math.Cos(a.heading));
                 for (int i = -2; i <= 2; i++)
@@ -67,6 +69,7 @@ static class Effects
                 break;
             case Act.meow:
             {
+                if (s.animal == Animal.godzilla) break;
                 float pop = Math.Min(1, t / 0.13f), fade = Math.Max(0, (t - 0.88f) / 0.22f), size = (0.62f + 0.5f * a.loudness) * (pop < 1 ? pop * 1.12f : 1) * (1 - fade * 0.35f), al = 1 - fade;
                 if (size <= 0.05f) break;
                 string say = s.Call(a.echo);
@@ -169,6 +172,41 @@ static class Effects
             Bang(-front, 20, 22, 0.48f, 1.03f);
             Bang(-front, 30, -2, 1.02f, 0.87f);
         }
+    }
+
+    // In-canvas beam and blade effects are attached to projected rig joints.
+    static void Weapon(Graphics g, Animator a, RigFrame f, Style s)
+    {
+        if (s.animal != Animal.godzilla && s.animal != Animal.vader) return;
+        bool attack = a.act == Act.leftPaw || a.act == Act.rightPaw || a.act == Act.bothPaws;
+        float x = f.attackBase.x, y = f.attackBase.y, t = a.t, dx, dy, length, width, alpha = 1;
+        if (s.animal == Animal.godzilla)
+        {
+            if (!attack && a.act != Act.meow) return;
+            float duration = a.act == Act.meow ? 1.1f : 0.42f;
+            alpha = Math.Min(1, t / 0.08f) * Math.Min(1, Math.Max(0, duration - t) / 0.10f);
+            if (alpha <= 0) return;
+            float norm = Math.Max(0.08f, (float)Math.Sqrt(f.attackDir.x * f.attackDir.x + f.attackDir.y * f.attackDir.y));
+            dx = f.attackDir.x / norm; dy = f.attackDir.y / norm; length = 85 * Math.Min(1, t / 0.11f); width = 8 + Sin(t * 35) * 1.3f;
+        }
+        else
+        {
+            if (a.act == Act.sleep && t > 0.5f) return;
+            float sign = Cos(a.heading) > 0 ? 1 : -1, phase = attack ? Math.Min(1, t / 0.42f) : 0;
+            double angle = Math.PI / 2 - sign * (0.30 + (attack ? Math.Sin(phase * Math.PI) * 1.9 : 0));
+            dx = Cos(angle); dy = Sin(angle); length = 49; width = 3.6f;
+        }
+        if (dx > 0.001f) length = Math.Min(length, (Rig.CanvasW - 10 - x) / dx);
+        if (dx < -0.001f) length = Math.Min(length, (10 - x) / dx);
+        if (dy > 0.001f) length = Math.Min(length, (Rig.CanvasH - 10 - y) / dy);
+        if (dy < -0.001f) length = Math.Min(length, (10 - y) / dy);
+        if (length <= 1) return;
+        var points = new[] { new PointF(x, y), new PointF(x + dx * length, y + dy * length) };
+        var color = Style.Rgb(s.accent);
+        Line(g, points, Fade(color, alpha * 0.18), width * 3.6f, null);
+        Line(g, points, Fade(color, alpha * 0.58), width * 1.9f, null);
+        Line(g, points, Fade(color, alpha), width, null);
+        Line(g, points, Fade(Color.White, alpha), width * 0.44f, null);
     }
 
     static Pen Round(Color c, float w) => new Pen(c, w) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };

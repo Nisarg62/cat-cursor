@@ -303,11 +303,23 @@ float4 shade(float2 at, int4 share) {
         if (ham && ((part == 9 && u.headL.w > 0) || (part == 7 && u.p3.w == 2))) col = u.inner.rgb;   // bare pink tail and paws
         if (u.p3.z == 3 && part == 12 && pat != 9 && pat != 10) col = u.fur2.rgb;                       // bear muzzle
         if (part == 8 && u.p3.z != 4 && !bird) {                                        // inside of the ear
-            float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 || ham ? 1.0 : smoothstep(.12, .5, T);
+            float d = w.info.w > 0 ? dEar : dEar2, low = (u.p3.z == 3 || ham || u.p3.z == 8) ? 1.0 : smoothstep(.12, .5, T);
             col = lerp(col, u.inner.rgb, cover(d + 2.9, aa * 2) * smoothstep(.15, .4, vF.z) * low);
         }
     } else if (part == 10) col = u.acc.rgb * lerp(.86, 1.0, clamp(nrm.y + .7, 0.0, 1.0));
     else if (part == 11) col = float3(.985, .98, .96) * lerp(.9, 1.0, clamp(nrm.y + .8, 0.0, 1.0));
+    else if (!ham && !bird && part == 13) col = lerp(u.fur2.rgb, lerp(u.fur2.rgb, u.fur.rgb, .7), smoothstep(.72, .96, T));
+    else if (!ham && !bird && part == 14) col = u.fur2.rgb;
+    else if (!bird && part == 15) col = u.fur.rgb * lerp(.72, 1.05, clamp(nrm.y * .5 + .5, 0.0, 1.0));
+    else if (!bird && part == 16) col = u.fur2.rgb;
+    else if (part == 17) col = u.inner.rgb;
+    else if (part == 18) col = u.acc.rgb;
+    else if (part == 13) col = lerp(u.fur2.rgb, lerp(u.fur2.rgb, u.fur.rgb, .7), smoothstep(.72, .96, T));
+    else if (part == 14) col = u.fur2.rgb;
+    else if (part == 15) col = u.fur.rgb * lerp(.72, 1.05, clamp(nrm.y * .5 + .5, 0.0, 1.0));
+    else if (part == 16) col = u.fur2.rgb;
+    else if (part == 17) col = u.inner.rgb;
+    else if (part == 18) col = u.acc.rgb;
     if (part == 11 && u.p2.z < 5 && u.p3.w == 1) col = float3(.95, .75, .25) * lerp(.8, 1.05, clamp(nrm.y + .7, 0.0, 1.0));
 
     // Gently darker towards the ground, which gives light coats some volume
@@ -369,7 +381,7 @@ float4 shade(float2 at, int4 share) {
         }
     }
     if ((u.p2.z > 0 || u.p3.z == 1 || u.p3.z == 4) && isHead && !bird && vF.z > -.25) { // nose, sits on the muzzle tip
-        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 3 ? 1.12 : ham ? u.headF.w : .97)); bool dark = reach > 1.05 && !ham;
+        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 3 ? 1.12 : (u.p3.z == 8 ? 1.34 : ham ? u.headF.w : .97))); bool dark = reach > 1.05 && !ham;
         float2 c = u.headC.xy + (vF.xy * reach - vU.xy * (reach > 1.05 ? .24 : .26)) * u.headC.w;
         float2 g = (p - c) / u.headC.w; float3 nc = dark ? float3(.1, .07, .07) : float3(.93, .50, .55);
         float w2 = (dark ? .15 : .085) * max(.55, abs(vF.z)), h2 = dark ? .11 : .06;

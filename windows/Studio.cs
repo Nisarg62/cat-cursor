@@ -335,7 +335,7 @@ sealed class Studio : Window
             if (s.animal == Animal.bird) Pick(L("edit.breed"), Skin.Breeds.Select(b => L("style." + b)).ToArray(), x => 1 - x.breed, (x, i) => x.Become(Skin.Breeds[i]));
             var made = Skin.Made(s.animal); Pick(L("edit.pattern"), Skin.PatternLabels(s.animal), x => Array.IndexOf(made, x.Coat), (x, i) => x.Coat = made[i]);
             Tint(L("edit.mainColour"), x => x.fur, (x, v) => x.fur = v);
-            if (s.pattern != Pattern.solid || s.animal == Animal.bear || s.animal == Animal.bird) Tint(L("edit.secondColour"), x => x.fur2, (x, v) => x.fur2 = v);
+            if (s.pattern != Pattern.solid || s.animal == Animal.bear || s.animal == Animal.bird || s.animal == Animal.hedgehog) Tint(L("edit.secondColour"), x => x.fur2, (x, v) => x.fur2 = v);
             Tint(L(s.animal == Animal.bird ? "edit.cheeks" : "edit.insideEars"), x => x.inner, (x, v) => x.inner = v);
             if (s.animal == Animal.hamster) Check(L("edit.pinkPaws"), () => model.Current.BarePaws, v => model.Edit(x => x.pinkPaws = v));
         }
@@ -343,7 +343,7 @@ sealed class Studio : Window
         {
             Slide(L("edit.eyeSize"), "eyeSize", 0.6, 1.4, x => x.eyeSize, (x, v) => x.eyeSize = (float)v); Slide(L("edit.pupilSize"), "pupilSize", 0.3, 0.95, x => x.pupilSize, (x, v) => x.pupilSize = (float)v);
             Tint(L("edit.eyes"), x => x.eye, (x, v) => x.eye = v); Tint(L("edit.pupils"), x => x.pupil, (x, v) => x.pupil = v);
-            if (s.animal == Animal.cat || s.animal == Animal.bunny || s.animal == Animal.bear || s.animal == Animal.hamster) Check(L("edit.nose"), () => model.Current.nose, v => model.Edit(x => x.nose = v));
+            if (s.animal == Animal.cat || s.animal == Animal.bunny || s.animal == Animal.bear || s.animal == Animal.hamster || s.animal == Animal.hedgehog) Check(L("edit.nose"), () => model.Current.nose, v => model.Edit(x => x.nose = v));
         }
         else if (open == 2)
         {
@@ -352,7 +352,7 @@ sealed class Studio : Window
             Slide(L("edit.head"), "head", 0.8, 1.25, x => x.head, (x, v) => x.head = (float)v); if (ham) Slide(L("edit.snout"), "head", 0, 1, x => x.Build.snout, (x, v) => { var b = x.Build; b.snout = (float)v; x.Build = b; });
             Slide(L(bird ? "edit.crest" : "edit.ears"), "ears", 0.5, ham ? 1.8 : 1.5, x => x.ears, (x, v) => x.ears = (float)v);
             if (ham) Slide(L("edit.tail"), "tail", 0, 1, x => x.Build.tail, (x, v) => { var b = x.Build; b.tail = (float)v; x.Build = b; }); else Slide(L("edit.tail"), "tail", 0.4, 1.3, x => x.tail, (x, v) => x.tail = (float)v);
-            if (s.animal != Animal.bunny && s.animal != Animal.bear) Slide(L(bird ? "edit.tailFan" : "edit.fluff"), "fluff", 0.8, 3, x => x.fluff, (x, v) => x.fluff = (float)v);
+            if (s.animal != Animal.bunny && s.animal != Animal.bear && s.animal != Animal.hedgehog) Slide(L(bird ? "edit.tailFan" : "edit.fluff"), "fluff", 0.8, 3, x => x.fluff, (x, v) => x.fluff = (float)v);
         }
         else if (open == 3)
         {

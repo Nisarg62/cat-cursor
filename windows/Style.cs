@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 
 // Member names match the Mac app's styles.json, so styles can be shared between the two.
-enum Animal { cat, fox, bunny, bear, dog, hamster, picture, bird }      // the shader knows them by their place in this row
+enum Animal { cat, fox, bunny, bear, dog, hamster, picture, bird, hedgehog, godzilla, vader }      // the shader knows them by their place in this row
 // Styles are saved with these numbers, so they never change. 6 and 7 are hero suits, 13 is lihua.
 enum Pattern { solid = 0, tabby, tuxedo, patches, points, spots, belly = 8, stripe = 9, mantle = 10, piebald = 11, brows = 12, lihua = 13 }
 enum Accessory { none, collar, bow, santa }
@@ -63,8 +63,7 @@ sealed class Style
     public static string[] AnimalLabels => Enum.GetNames(typeof(Animal)).Select(n => Lang.L("animal." + n)).ToArray();
     public static string[] PatternLabels(Animal a) => Made(a).Select(n => Lang.L("pattern." + n)).ToArray();
     public static string[] AccessoryLabels => Enum.GetNames(typeof(Accessory)).Select(n => Lang.L("wear." + n)).ToArray();
-    public static string[] AccessoryLabels => Enum.GetNames(typeof(Accessory)).Select(n => Lang.L("wear." + n)).ToArray();
-    public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "SQUEAK!", "HEY!", "SQUAWK!" }[(int)a];
+    public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "SQUEAK!", "HEY!", "SQUAWK!", "SQUEAK!", "ROAR!", "HEY!" }[(int)a];
 
     public static readonly Style[] Builtins = {
         new Style { id = "midnight" },
@@ -89,6 +88,9 @@ sealed class Style
         new Style { id = "santa", name = "Santa Paws", accessory = Accessory.santa },
         new Style { id = "frog", name = "Emoji", animal = Animal.picture, word = "RIBBIT!" },
         new Style { id = "lihua", name = "Lihua", Coat = Pattern.lihua, fur = "71614F", fur2 = "221E1B", eye = "B4C580", pupil = "171715", pupilSize = 0.68f, eyeSize = 1.04f, inner = "938481", nose = true, ears = 1.06f },
+        new Style { id = "hedgehog", name = "Hedgehog", animal = Animal.hedgehog, fur = "E8C5A0", fur2 = "765038", eye = "3B251C", pupil = "21150F", pupilSize = 0.9f, eyeSize = 0.8f, outline = "F8E9D7", inner = "C98F82", nose = true, chub = 1.25f, head = 0.86f, ears = 0.8f, tail = 0.5f, word = "SQUEAK!" },
+        new Style { id = "godzilla", name = "Godzilla", animal = Animal.godzilla, fur = "35494A", fur2 = "819C99", eye = "F5C86B", pupil = "101B20", pupilSize = 0.8f, eyeSize = 0.8f, outline = "DAF0EE", inner = "1C3035", accent = "55C8FF", accessoryColor = "59CCFF", word = "ROAR!" },
+        new Style { id = "vader", name = "Darth Vader", animal = Animal.vader, fur = "171A21", fur2 = "080B11", eye = "ADB9C4", pupil = "090A0E", outline = "E2E4ED", inner = "59636E", accent = "FF273E", accessoryColor = "FF273E", word = "HEY!" },
     };
     /// What people read. A style is saved with its English words, and words somebody typed are never translated.
     public string Title { get { var b = Builtins.FirstOrDefault(x => x.id == id); return b != null && b.name == name ? Lang.L("style." + id) : name; } }
@@ -138,7 +140,7 @@ sealed class Style
     static T Pick<T>(params T[] l) => l[R.Next(l.Length)];
     public static Style Surprise()
     {
-        var s = new Style { name = Pick(Lang.L("surprise.names").Split(',', '，', '、').Select(x => x.Trim()).Where(x => x != "").DefaultIfEmpty("Biscuit").ToArray()), animal = Pick(Animal.cat, Animal.cat, Animal.cat, Animal.fox, Animal.bunny, Animal.bear, Animal.dog, Animal.hamster, Animal.bird) };
+        var s = new Style { name = Pick(Lang.L("surprise.names").Split(',', '，', '、').Select(x => x.Trim()).Where(x => x != "").DefaultIfEmpty("Biscuit").ToArray()), animal = Pick(Animal.cat, Animal.cat, Animal.cat, Animal.fox, Animal.bunny, Animal.bear, Animal.dog, Animal.hamster, Animal.bird, Animal.hedgehog) };
         s.word = Word(s.animal); s.Coat = Pick(Made(s.animal));
         if (s.animal == Animal.hamster) s.rodent = new Rodent { length = (float)In(0, 1), snout = (float)In(0, 1), tail = R.Next(2) == 0 ? 0 : (float)In(0.3, 1) };
         double h = In(0, 1); bool dark = R.Next(2) == 0;
