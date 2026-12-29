@@ -281,12 +281,21 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
             g.FillPath(b, path);
     }
 
+    bool IsLit(ToolStripItem item)
+    {
+        if (owner != item.Owner) return item.Selected && item.Enabled;
+        if (pillAlpha < 0.52f || !item.Enabled) return false;
+        float itemMid = item.Bounds.Y + item.Bounds.Height * 0.5f;
+        float pillMid = pillY + pillH * 0.5f;
+        return Math.Abs(itemMid - pillMid) < item.Bounds.Height * 0.42f;
+    }
+
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
     {
         if (e.Item.Image != null) return;
         var g = e.Graphics;
         Smooth(g);
-        bool hover = e.Item.Selected && e.Item.Enabled;
+        bool hover = IsLit(e.Item);
         float s = Math.Min(16f, Math.Max(12f, e.ImageRectangle.Height - 2f));
         float x = e.ImageRectangle.X + (e.ImageRectangle.Width - s) / 2f;
         float y = (e.Item.Height - s) / 2f;
@@ -326,11 +335,11 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
     {
         var g = e.Graphics;
         Smooth(g);
-        bool hover = e.Item.Selected && e.Item.Enabled;
+        bool hover = IsLit(e.Item);
         Color c = !e.Item.Enabled ? t.disabled : hover ? t.ink : t.soft;
         float d = 3.5f;
-        float rightEdge = (owner != null ? owner.ClientSize.Width - e.Item.Bounds.X - 18f : e.Item.Width - 18f);
-        float cx = Math.Min(e.ArrowRectangle.X + e.ArrowRectangle.Width * 0.25f, rightEdge);
+        float rightEdge = (owner != null ? owner.ClientSize.Width - e.Item.Bounds.X - 24f : e.Item.Width - 24f);
+        float cx = Math.Min(e.ArrowRectangle.X + e.ArrowRectangle.Width * 0.25f - 4f, rightEdge);
         float cy = e.Item.Height * 0.5f;
         using (var pen = new Pen(c, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
             g.DrawLines(pen, new[] { new PointF(cx - d * 0.5f, cy - d), new PointF(cx + d * 0.5f, cy), new PointF(cx - d * 0.5f, cy + d) });
@@ -338,7 +347,7 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
-        bool hover = e.Item.Selected && e.Item.Enabled;
+        bool hover = IsLit(e.Item);
         bool isShortcut = e.Item is ToolStripMenuItem mi && !string.IsNullOrEmpty(mi.ShortcutKeyDisplayString) && e.Text == mi.ShortcutKeyDisplayString;
         if (!e.Item.Enabled) e.TextColor = t.disabled;
         else if (hover) e.TextColor = isShortcut ? Color.FromArgb(220, t.ink) : t.ink;
