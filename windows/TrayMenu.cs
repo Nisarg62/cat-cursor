@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
+using System.Reflection;
 using System.Windows.Forms;
 using Skin = global::Style;
 
@@ -89,8 +90,10 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
     float pillY, pillH, pillAlpha;
     float targetY, targetH, targetAlpha;
     bool initialized;
-    double fadeStart;
+    double fadeStart, lastTick;
     bool fading;
+
+    static readonly PropertyInfo DoubleBuf = typeof(Control).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic);
 
     public CatMenuTheme Theme => t;
 
@@ -105,6 +108,7 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
     {
         if (owner == menu) return;
         owner = menu;
+        try { DoubleBuf?.SetValue(menu, true, null); } catch { }
         menu.Opened += (s, e) =>
         {
             initialized = false;
@@ -121,12 +125,19 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
     {
         if (owner == null || owner.IsDisposed) return;
         fading = true;
-        fadeStart = Environment.TickCount / 1000.0;
+        fadeStart = lastTick = Environment.TickCount / 1000.0;
         try { owner.Opacity = 0.0; } catch (InvalidOperationException) { fading = false; }
         EnsureTimer();
     }
 
-    void EnsureTimer() { if (!anim.Enabled && owner != null && !owner.IsDisposed) anim.Start(); }
+    void EnsureTimer()
+    {
+        if (!anim.Enabled && owner != null && !owner.IsDisposed)
+        {
+            lastTick = Environment.TickCount / 1000.0;
+            anim.Start();
+        }
+    }
 
     void UpdateTarget()
     {
@@ -148,17 +159,20 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
     void OnTick(object sender, EventArgs e)
     {
         if (owner == null || owner.IsDisposed) { anim.Stop(); return; }
+        double now = Environment.TickCount / 1000.0;
+        float dt = Math.Max(0.001f, Math.Min(0.05f, (float)(now - lastTick)));
+        lastTick = now;
         bool busy = false;
         if (fading)
         {
-            double p = Math.Min(1.0, (Environment.TickCount / 1000.0 - fadeStart) / 0.13);
+            double p = Math.Min(1.0, (now - fadeStart) / 0.16);
             double eased = 1.0 - Math.Pow(1.0 - p, 3.0);
             try { owner.Opacity = eased; } catch (InvalidOperationException) { fading = false; }
             if (p >= 1.0) fading = false; else busy = true;
         }
-        const float k = 0.34f;
+        float k = 1f - (float)Math.Exp(-26.0 * dt);
         float dy = targetY - pillY, dh = targetH - pillH, da = targetAlpha - pillAlpha;
-        if (Math.Abs(dy) > 0.35f || Math.Abs(dh) > 0.35f || Math.Abs(da) > 0.02f)
+        if (Math.Abs(dy) > 0.3f || Math.Abs(dh) > 0.3f || Math.Abs(da) > 0.015f)
         {
             pillY += dy * k; pillH += dh * k; pillAlpha += da * k;
             busy = true;
@@ -339,7 +353,8 @@ sealed class StylePickerPanel : Control
     readonly Action<string> onPick;
     readonly Timer anim = new Timer { Interval = 15 };
     const int RowH = 36, ThumbPx = 28, PadX = 6, PadY = 6, BarW = 10, MaxVisible = 9;
-    float scrollY, targetScrollY, pillY, pillAlpha, targetPillY, targetPillAlpha;
+    float scrollY, targetScrollY, pillContentY, targetPillContentY, pillAlpha, targetPillAlpha;
+    double introStart, lastTick; bool introActive;
     int hover = -1; bool dragging, pillInit; int dragOffset;
 
     int ContentH => entries.Count * RowH + PadY * 2;
@@ -367,21 +382,43 @@ sealed class StylePickerPanel : Control
         ScrollToSelected(false);
     }
 
-    void EnsureTimer() { if (!anim.Enabled && !IsDisposed) anim.Start(); }
+    public void PlayIntro()
+    {
+        introActive = true;
+        introStart = lastTick = Environment.TickCount / 1000.0;
+        hover = -1; pillAlpha = targetPillAlpha = 0f; pillInit = false;
+        EnsureTimer();
+    }
+
+    void EnsureTimer()
+    {
+        if (!anim.Enabled && !IsDisposed) { lastTick = Environment.TickCount / 1000.0; anim.Start(); }
+    }
 
     void OnTick(object sender, EventArgs e)
     {
         if (IsDisposed) { anim.Stop(); return; }
+        double now = Environment.TickCount / 1000.0;
+        float dt = Math.Max(0.001f, Math.Min(0.05f, (float)(now - lastTick)));
+        lastTick = now;
         bool busy = false;
+
+        if (introActive)
+        {
+            if (now - introStart >= 0.30) introActive = false;
+            else busy = true;
+        }
+
+        float ks = 1f - (float)Math.Exp(-20.0 * dt);
         float ds = targetScrollY - scrollY;
-        if (Math.Abs(ds) > 0.4f) { scrollY += ds * 0.28f; busy = true; }
+        if (Math.Abs(ds) > 0.35f) { scrollY += ds * ks; busy = true; }
         else scrollY = targetScrollY;
 
-        float dy = targetPillY - pillY, da = targetPillAlpha - pillAlpha;
-        if (Math.Abs(dy) > 0.35f || Math.Abs(da) > 0.02f) { pillY += dy * 0.34f; pillAlpha += da * 0.34f; busy = true; }
-        else { pillY = targetPillY; pillAlpha = targetPillAlpha; if (pillAlpha <= 0.01f) pillInit = false; }
+        float kp = 1f - (float)Math.Exp(-28.0 * dt);
+        float dy = targetPillContentY - pillContentY, da = targetPillAlpha - pillAlpha;
+        if (Math.Abs(dy) > 0.3f || Math.Abs(da) > 0.015f) { pillContentY += dy * kp; pillAlpha += da * kp; busy = true; }
+        else { pillContentY = targetPillContentY; pillAlpha = targetPillAlpha; if (pillAlpha <= 0.01f) pillInit = false; }
 
-        if (hover >= 0 && hover < entries.Count) targetPillY = PadY + hover * RowH - scrollY + 2f;
         Invalidate();
         if (!busy) anim.Stop();
     }
@@ -432,9 +469,9 @@ sealed class StylePickerPanel : Control
     {
         if (hover >= 0 && hover < entries.Count)
         {
-            targetPillY = PadY + hover * RowH - scrollY + 2f;
+            targetPillContentY = PadY + hover * RowH + 2f;
             targetPillAlpha = 1f;
-            if (!pillInit) { pillY = targetPillY; pillInit = true; }
+            if (!pillInit) { pillContentY = targetPillContentY; pillInit = true; }
         }
         else targetPillAlpha = 0f;
     }
@@ -503,25 +540,36 @@ sealed class StylePickerPanel : Control
                 g.FillPath(fill, path);
         }
 
-        // Gliding hover pill.
+        // Gliding hover pill in content space so fast scrolling never tears or lags.
+        float screenPillY = pillContentY - scrollY;
         if (pillAlpha > 0.01f)
         {
-            var pill = new RectangleF(PadX, pillY, Width - PadX - rightPad, RowH - 4);
+            var pill = new RectangleF(PadX, screenPillY, Width - PadX - rightPad, RowH - 4);
             int a = Math.Max(0, Math.Min(255, (int)Math.Round(pillAlpha * 255f)));
             using (var path = CatMenuRenderer.RoundRect(pill, 9f))
             using (var fill = new SolidBrush(Color.FromArgb(a, t.accent)))
                 g.FillPath(fill, path);
         }
 
+        double elapsed = introActive ? (Environment.TickCount / 1000.0 - introStart) : 1.0;
+        int visIndex = 0;
         for (int i = 0; i < entries.Count; i++)
         {
             float y = PadY + i * RowH - scrollY;
             if (y + RowH < 0 || y > Height) continue;
+            float shift = 0f;
+            if (introActive)
+            {
+                double p = Math.Max(0.0, Math.Min(1.0, (elapsed - visIndex * 0.018) / 0.16));
+                double eased = 1.0 - Math.Pow(1.0 - p, 3.0);
+                shift = (float)((1.0 - eased) * 12.0);
+                visIndex++;
+            }
             var en = entries[i];
             float rowCenter = y + RowH * 0.5f;
-            float dist = Math.Abs((y + 2f) - pillY);
+            float dist = Math.Abs((y + 2f) - screenPillY);
             bool lit = pillAlpha > 0.55f && dist < RowH * 0.4f;
-            var imgRect = new Rectangle(PadX + 8, (int)Math.Round(rowCenter - ThumbPx / 2f), ThumbPx, ThumbPx);
+            var imgRect = new Rectangle((int)Math.Round(PadX + 8 + shift), (int)Math.Round(rowCenter - ThumbPx / 2f), ThumbPx, ThumbPx);
             g.DrawImage(en.thumb, imgRect);
             if (en.active)
             {
@@ -597,7 +645,7 @@ static class TrayMenu
         var picker = new StylePickerPanel(model, theme, id => { root.Close(); model.Select(id); });
         var host = new ToolStripControlHost(picker) { AutoSize = false, Size = picker.Size, Margin = Padding.Empty, Padding = Padding.Empty };
         drop.Items.Add(host);
-        drop.Opened += (s, e) => picker.ScrollToSelected(false);
+        drop.Opened += (s, e) => { picker.ScrollToSelected(false); picker.PlayIntro(); };
         return styles;
     }
 
