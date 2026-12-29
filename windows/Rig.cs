@@ -90,10 +90,10 @@ sealed partial class Rig
         o.bones.Add(new[] { Flat(root), Flat(knee), Flat(paw), toe });
     }
 
-    public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner, float time, float shadow = 1)
+    public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner, float time, float shadow = 1, float wind = 0)
     {
         if (s.animal == Animal.hedgehog) { pose.hip.z *= 0.82f; pose.chest.z *= 0.82f; pose.head.z *= 0.79f; }
-        return new Rig(pose, s, heading).Run(s, eyes, spinner, time, shadow);
+        return new Rig(pose, s, heading).Run(s, eyes, spinner, time, shadow, wind);
     }
 
     RigFrame Monster(Style s, EyeMode eyes, float spinner, float time, float shadow)
@@ -172,7 +172,36 @@ sealed partial class Rig
         return o;
     }
 
-    RigFrame Run(Style s, EyeMode eyes, float spinner, float time, float shadow)
+    /// Pointed tufts at the edges of the body. They hang from the bones, so they move with every pose.
+    void LongFur(Style s, V3 dorsal, float hr, float cr, List<(V3 p, float r)> tail)
+    {
+        float h = s.hair; V3 axis = (pose.chest - pose.hip).Unit, side = new V3(0, 1, 0);
+        void Tuft(V3 from, float r, V3 way, Part part, float t, V3 up, float k = 3, float point = 1.1f)
+        {
+            var tip = from + way * h; if (!rolling) tip.z = max(tip.z, 1.5f);
+            Add(from, r, tip, point, part, k, up, t, t, 5);
+        }
+        foreach (float y in new[] { 1f, -1f })
+        {
+            // Cheeks, then the collar around the neck, the flanks and the backs of the legs.
+            Tuft(H(-2, y * 11, -7), 9, (F * -4 + L * (y * 9) + U * -5) * hs, Part.head, 0, U, 6, 2.2f); Tuft(H(-3, y * 12, -1), 7, (F * -5 + L * (y * 7.5f) + U * -3) * hs, Part.head, 0, U, 5, 2);
+            var neck = V3.Mix(pose.chest, pose.head, 0.42f);
+            Tuft(neck + side * (y * cr * 0.62f) + dorsal * 2, 8, side * (y * 9) - axis * 9 - dorsal * 4, Part.neck, 0.8f, dorsal, 5); Tuft(neck + side * (y * cr * 0.45f) - dorsal * 6, 8, side * (y * 7) - axis * 2 - dorsal * 9, Part.neck, 0.8f, dorsal, 5);
+            for (int i = 0; i < 4; i++) { float t = 0.08f + i * 0.27f, r = hr + (cr - hr) * t; Tuft(V3.Mix(pose.hip, pose.chest, t) + side * (y * r * 0.62f) - dorsal * (r * 0.42f), 8, side * (y * 5) - axis * 4 - dorsal * 10, Part.body, t, dorsal, 5); }
+            Tuft(pose.hip + side * (y * hr * 0.5f) - axis * (hr * 0.45f), 9, side * (y * 4) - axis * 9 - dorsal * 7, Part.body, 0.05f, dorsal, 5);
+        }
+        Tuft(pose.chest + axis * (cr * 0.45f) - dorsal * (cr * 0.35f), 8, axis * 5 - dorsal * 10, Part.neck, 0.8f, dorsal, 5);
+        for (int i = 0; i < 3; i++) { float t = 0.1f + i * 0.38f, r = hr + (cr - hr) * t; Tuft(V3.Mix(pose.hip, pose.chest, t) + dorsal * (r * 0.62f), 7.5f, dorsal * 6 - axis * 10, Part.body, t, dorsal, 5); }
+        if (tail == null) return;
+        for (int i = 2; i < tail.Count; i += 3)
+        {
+            V3 way = (tail[i].p - tail[i - 1].p).Unit, across = V3.Cross(way, side).Unit; float r = tail[i].r, t = (i + 1f) / tail.Count;
+            foreach (float y in new[] { 1f, -1f }) Tuft(tail[i].p + across * (y * r * 0.4f), r * 0.62f, way * 9 + across * (y * (2 + r * 0.42f)), Part.tail, t, new V3(-1, 0, 0), 4, 2.4f);
+        }
+        { var e = tail[tail.Count - 1]; Tuft(e.p, e.r * 0.8f, (e.p - tail[tail.Count - 2].p).Unit * 9, Part.tail, 1, new V3(-1, 0, 0), 4, 2); }
+    }
+
+    RigFrame Run(Style s, EyeMode eyes, float spinner, float time, float shadow, float wind)
     {
         if (s.animal == Animal.godzilla || s.animal == Animal.vader) return Monster(s, eyes, spinner, time, shadow);
         // Torso
@@ -271,7 +300,7 @@ sealed partial class Rig
 
         // Tail
         var tp = pose.hip + pose.tailBase; float el = pose.tailUp, sd = pose.tailSide;
-        var tail = new List<V2> { Flat(pose.hip), Flat(tp) };
+        var tail = new List<V2> { Flat(pose.hip), Flat(tp) }; List<(V3 p, float r)> tailAt = null;
         if (s.animal == Animal.bunny || s.animal == Animal.bear || s.animal == Animal.hedgehog || ham && rod.tail < 0.02f)
         {
             float r = (ham ? 3.4f : s.animal == Animal.hedgehog ? 4 : 7) * s.tail; var n = pose.hip + new V3(-hr * 0.95f, 0, 4);
@@ -285,7 +314,7 @@ sealed partial class Rig
             if (ham) { tp = pose.hip + new V3(-hr * 0.9f, 0, -hr * 0.25f); if (!rolling) tp.z = max(tp.z, 5); tail[1] = Flat(tp); el = el * droop - 0.35f * (1 - bushy); }
             // In the running wheel the tail follows the rim up and over.
             float curl = mix(pose.tailCurl * droop, 0.15f, pose.tailIn); el = mix(el, 1.05f + 0.35f * bushy, pose.tailIn);
-            const int n = 18; float seg = (ham ? 6 + 62 * rod.tail : 60 * s.tail) * (1 - pose.tuck * 0.55f) / n;
+            const int n = 18; tailAt = new List<(V3, float)>(); float seg = (ham ? 6 + 62 * rod.tail : 60 * s.tail) * (1 - pose.tuck * 0.55f) / n;
             float Rad(float t) => (ham ? 3.5f - 1.9f * t : 5.2f - 2.2f * t) + (s.fluff - 1) * 4.2f * sin(PI * min(1, 0.12f + t * 0.86f)) + (t == 0 ? 0.8f : 0);
             for (int i = 0; i < n; i++)
             {
@@ -293,12 +322,14 @@ sealed partial class Rig
                 if (!rolling) q.z = max(q.z, 4.5f);
                 float t0 = (float)i / n, t1 = (float)(i + 1) / n;
                 Add(tp, Rad(t0), q, Rad(t1), Part.tail, i == 0 ? 7 : 1.5f, new V3(-1, 0, 0), t0, t1);
-                tp = q; tail.Add(Flat(q));
+                tp = q; tail.Add(Flat(q)); tailAt.Add((q, Rad(t1)));
                 // Curls more towards the tip, with a slow wave running down it.
                 float w = (float)i / (n - 1), share = 7f / n * (0.55f + 0.9f * w);
                 el += curl * 1.16f * share; sd += (pose.tailSideCurl + pose.tailWave * sin(time * 3.2f - w * 3.4f)) * share;
             }
         }
+
+        if (s.hair > 0) LongFur(s, dorsal, hr, cr, tailAt);
 
         // Accessories
         if (s.accessory == Accessory.collar || s.accessory == Accessory.bow)
@@ -314,6 +345,21 @@ sealed partial class Rig
                 Add(c + fw * 2, 2.6f, c + fw * 2, 2.5f, Part.white, 0);
             }
         }
+        else if (s.accessory == Accessory.cape)
+        {
+            // Three soft strands from the shoulders, close enough to read as one cloth.
+            V3 behind = (pose.hip - pose.chest).Unit, n = V3.Mix(pose.chest, pose.head, 0.3f);
+            foreach (float y in new[] { 0f, -1f, 1f })
+            {
+                float flap = sin(time * (4 + 13 * wind) + y * 1.3f) * (0.6f + 4.4f * wind);
+                V3 a = n + new V3(-3, y * 7, 3), b = V3.Mix(pose.chest, pose.hip, 0.55f) + dorsal * (hr + 1.5f + 5 * wind) + new V3(0, y * 9, flap * 0.4f);
+                V3 c = pose.hip + dorsal * (hr + 0.5f + 9 * wind) + behind * (6 + 10 * wind) + new V3(0, y * 12, flap), d = c + V3.Mix(new V3(-5, y * 2, -14), new V3(-19, y * 3, 3 - flap * 1.7f), wind);
+                if (!rolling) { c.z = max(c.z, 7); d.z = max(d.z, 5); }
+                Add(a, 5, b, 5.5f, Part.acc, 3); Add(b, 5.5f, c, 6, Part.acc, 3); Add(c, 6, d, 5, Part.acc, 3);
+            }
+            V3 f = (pose.head - pose.chest).Unit, fw = (new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)).Unit, collar = V3.Mix(pose.chest, pose.head, 0.4f); float r = 12.4f * max(s.chub, hs); var prev = collar + fw * (r * 0.9f);
+            for (int i = 1; i <= 10; i++) { float g = i / 10f * 2 * PI; var q = collar + (fw * (cos(g) * 0.9f) + new V3(0, 1, 0) * sin(g)) * r; Add(prev, 2.8f, q, 2.8f, Part.acc, 0); prev = q; }
+        }
         else if (s.accessory == Accessory.santa)
         {
             float tilt = sin(time * 2) * 2; var prev = H(1, 12.5f, 14.5f);
@@ -326,8 +372,8 @@ sealed partial class Rig
         // Face frame, colours and switches for the shader
         var hc = Proj(World(H(1.2f, 0, 0))); var fur = Style.Vec(s.fur); float lum = fur.x * 0.3f + fur.y * 0.59f + fur.z * 0.11f;
         float Line(float x) => lum < 0.25f ? x + (1 - x) * 0.26f : x * 0.72f;
-        // The spare fourth numbers are for rodents (snout, bare tail) and birds (breed).
-        o.u.headC = new V4(hc, R); o.u.headF = new V4(ViewDir(F), s.animal == Animal.bird ? s.breed : 0.97f + 0.7f * rod.snout); o.u.headL = new V4(ViewDir(L), s.BareTail ? 1 : 0); o.u.headU = new V4(ViewDir(U), 0);
+        // The spare fourth numbers are for rodents (snout, bare tail), birds (breed), and long fur (headU.w).
+        o.u.headC = new V4(hc, R); o.u.headF = new V4(ViewDir(F), s.animal == Animal.bird ? s.breed : 0.97f + 0.7f * rod.snout); o.u.headL = new V4(ViewDir(L), s.BareTail ? 1 : 0); o.u.headU = new V4(ViewDir(U), s.hair);
         o.u.fur = fur; o.u.fur2 = Style.Vec(s.fur2); o.u.eye = Style.Vec(s.eye); o.u.pupil = Style.Vec(s.pupil);
         o.u.outline = Style.Vec(s.outline); o.u.inner = Style.Vec(s.inner); o.u.acc = Style.Vec(s.accessoryColor);
         o.u.line = new V4(Line(fur.x), Line(fur.y), Line(fur.z), 1);
@@ -339,7 +385,7 @@ sealed partial class Rig
         o.paw = Flat(V3.Mix(pose.fl, pose.fr, clamp01((pose.fr.x - pose.fl.x) / 12 + 0.5f)) + new V3(5, 0, -4));
         if (s.animal == Animal.bird)
         {
-            float top = pose.mouth > 0.03f ? 34 : 30; o.earTop = new V2(hc.x, max(Flat(H(-4, 8, top)).y, Flat(H(-4, -8, top)).y));
+            top = pose.mouth > 0.03f ? 34 : 30; o.earTop = new V2(hc.x, max(Flat(H(-4, 8, top)).y, Flat(H(-4, -8, top)).y));
             if (pose.headPitch < -0.3f) o.paw = Flat(beakTip);      // it pecks, so the tap marks belong at the beak
         }
         o.bones.Add(tail.ToArray());

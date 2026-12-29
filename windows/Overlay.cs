@@ -19,6 +19,7 @@ class Layer : NativeWindow, IDisposable
     }
     public void Show(bool on) => Native.ShowWindow(Handle, on ? 8 : 0);
     public void Raise() => Native.SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x413);        // other always-on-top windows may have covered us
+    public void Under(Layer other) => Native.SetWindowPos(Handle, other.Handle, 0, 0, 0, 0, 0x413);
     public void Dispose() { DestroyHandle(); s?.Dispose(); s = null; }
 }
 
@@ -131,7 +132,7 @@ sealed class Overlay
     {
         Native.timeBeginPeriod(1);
         if (model.Current.animal != Animal.picture) _ = Renderer.Shared;     // takes seconds the first time: before there is a window that would not answer meanwhile
-        using (var win = new Layer(false)) using (var ears = new Ears()) using (var dot = new Layer(false)) using (var wheel = new WheelListener())
+        using (var trail = new PowerLayer()) using (var win = new Layer(false)) using (var ears = new Ears()) using (var dot = new Layer(false)) using (var wheel = new WheelListener())
         {
             int radius = 0;
             DotVisible = false;
@@ -166,6 +167,7 @@ sealed class Overlay
                         if (paused)
                         {
                             win.Show(false);
+                            trail.Hide();
                             if (DotVisible) { dot.Show(false); DotVisible = false; }
                             SystemPointer.Restore();
                             pointer = "own";
@@ -214,7 +216,7 @@ sealed class Overlay
                     lastActive = active;
                 }
                 ears.buttonChanged = false;
-                if (!away && raiseWindow) { win.Raise(); if (DotVisible) dot.Raise(); }     // the taskbar and Start menu come forward whenever used
+                if (!away && raiseWindow) { win.Raise(); trail.Under(win); if (DotVisible) dot.Raise(); }     // the taskbar and Start menu come forward whenever used
                 // Prefer the wheel-message total when present, avoiding double counting raw input in the same frame.
                 double wheelScroll = wheel.Drain();
                 double scrollDelta = wheelScroll != 0 ? wheelScroll : ears.scroll;
@@ -266,6 +268,7 @@ sealed class Overlay
                     win.Present(left, bottom - h, fade * model.set.opacity); watch?.Invoke(scripted, c, follower);
                 }
                 else win.Present(left, bottom - h, 0);
+                trail.Step(dt, model.Current, follower, k * follower.shrink, S, script != null ? 1 : fade, model.set.opacity, win);
                 yarn.Step(dt, at, m.left, S); HasYarn = yarn.Present;
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.
@@ -273,7 +276,7 @@ sealed class Overlay
                 if (script != null) Thread.Sleep(8);
                 else if (follower.anim.nap > 1.5f && follower.idle > 45 || fade < 0.01) Thread.Sleep(55);
                 else if (quiet) Thread.Sleep(26);
-                else if (Native.DwmFlush() != 0) Thread.Sleep(15);
+                else do if (Native.DwmFlush() != 0) { Thread.Sleep(15); break; } while (clock.Elapsed.TotalSeconds - now < 0.009);      // a 144 Hz screen gets every second frame: it looks the same for half the work
             }
             yarn.Remove();
             DotVisible = false;

@@ -213,7 +213,7 @@ static class SelfTest
         Check("ordinary tabby clears Lihua markings", coat.Coat == Pattern.tabby && !coat.ToJson().ContainsKey("tabbyVariant"));
         // The bird has its own moves: every one must stay on the canvas, fit the shader's 100 bones and never jump.
         float over = 0, leap = 0; int most = 0;
-        foreach (Act act in Enum.GetValues(typeof(Act))) foreach (var toy in act == Act.play ? Toys.Choices(false).Where(x => x != Plaything.none && x != Plaything.surprise) : new[] { Plaything.yarn })
+        foreach (Act act in Enum.GetValues(typeof(Act))) foreach (var toy in act == Act.play ? Toys.Choices(false).Where(x => x != Plaything.none) : new[] { Plaything.yarn })
         {
             var a = new Animator { bird = true, toys = toy, gait = act == Act.run ? 2.6f : 1.6f }; for (int i = 0; i < 60; i++) a.step(1 / 60f); a.play(act); var before = a.pose.head;
             for (int i = 0; i < 420; i++)
@@ -242,7 +242,7 @@ static class SelfTest
         }
         var en = Lang.English.texts; var ids = Lang.All.Where(l => l.file == null).Select(l => l.id).ToArray(); Check("ships five languages", new[] { "en", "zh-Hans", "fr", "ja", "es" }.All(ids.Contains), string.Join(" ", ids));
         foreach (var l in Lang.All.Where(l => l.file == null && l.id != "en")) { var gone = en.Keys.Where(k => Language.Base(k) == k && !l.texts.ContainsKey(k)).ToArray(); Check(l.code + " is complete", gone.Length == 0, string.Join(" ", gone)); }
-        var need = Enum.GetNames(typeof(Act)).Select(x => "move." + x).Concat(new[] { "sound.title" }).Concat(Enum.GetNames(typeof(SoundEffect)).Select(x => "sound." + x)).Concat(Toys.Choices(false).Concat(Toys.Choices(true)).Select(x => "toy." + x)).Concat(Enum.GetNames(typeof(Animal)).Select(x => "animal." + x)).Concat(Enum.GetNames(typeof(Pattern)).Select(x => "pattern." + x)).Concat(Enum.GetNames(typeof(Accessory)).Select(x => "wear." + x)).Concat(Style.Builtins.Select(x => "style." + x.id)).Where(k => !en.ContainsKey(k)).ToArray(); Check("every move and style has a text", need.Length == 0, string.Join(" ", need));
+        var need = Enum.GetNames(typeof(Act)).Select(x => "move." + x).Concat(new[] { "sound.title" }).Concat(Enum.GetNames(typeof(SoundEffect)).Select(x => "sound." + x)).Concat(Toys.Choices(false).Concat(Toys.Choices(true)).Select(x => "toy." + x)).Concat(Enum.GetNames(typeof(Animal)).Select(x => "animal." + x)).Concat(Enum.GetNames(typeof(Pattern)).Select(x => "pattern." + x)).Concat(Enum.GetNames(typeof(Accessory)).Select(x => "wear." + x)).Concat(Enum.GetNames(typeof(Power)).Select(x => "power." + x)).Concat(Style.Builtins.Select(x => "style." + x.id)).Where(k => !en.ContainsKey(k)).ToArray(); Check("every move and style has a text", need.Length == 0, string.Join(" ", need));
         Lang.Use("en"); Check("English stays as it was", Style.Builtins.All(x => x.Title == x.name && x.Says == x.word) && Lang.L("menu.off") == "Turn off" && Lang.L("cursor.login") == "Open when I sign in");
         string Finds(params string[] w) => Lang.Match(w)?.id;
         Check("follows the computer", Finds("fr-CA") == "fr" && Finds("zh-CN") == "zh-Hans" && Finds("es-MX") == "es" && Finds("ja") == "ja" && Finds("xx", "ja-JP") == "ja" && Finds("en-GB", "fr") == "en" && Finds("") == null); Check("Traditional Chinese readers don't get Simplified", Finds("zh-Hant-TW") == null && Finds("zh-HK") == null);
@@ -257,6 +257,27 @@ static class SelfTest
         string Ticks() => string.Join(",", Tray.SizeMenu(b1).DropDownItems.Cast<System.Windows.Forms.ToolStripMenuItem>().Select(x => x.Text + (x.Checked ? "*" : ""))); int told = 0; Action hear = () => told++; b1.Changed += hear; b1.Resize(72); string first = Ticks();
         Tray.SizeMenu(b1).DropDownItems[2].PerformClick(); string big = Ticks(); double chosen = b1.set.size; b1.Resize(90); string between = Ticks(); b1.Changed -= hear; b1.Resize(chosen); b1.Save(); double kept = new Model().set.size; Lang.Use("en");
         Check("the tray menu changes the size", first == "Small,Medium*,Large" && big == "Small,Medium,Large*" && between == "Small,Medium,Large" && chosen == 110 && kept == 110 && told == 3, first + " " + big + " " + between + " " + kept); b1.Resize(72);
+        // Heroes
+        Check("six heroes", Style.Builtins.Count(x => x.hero != Power.none) == 6); Style Json(string t) => Style.FromJson(js.Deserialize<Dictionary<string, object>>(t));
+        Check("styles saved before heroes still open", Json("{\"id\":\"OLD\",\"name\":\"Old\",\"accessory\":\"collar\",\"pattern\":1}").hero == Power.none && !Style.Builtins[0].ToJson().ContainsKey("hero"));
+        var brave = Json("{\"id\":\"X\",\"animal\":\"bear\",\"pattern\":7,\"accessory\":\"cape\",\"hero\":\"quake\"}"); Check("opens a hero made on a Mac", brave.animal == Animal.bear && brave.pattern == Pattern.hood && brave.accessory == Accessory.cape && brave.hero == Power.quake);
+        var later = Json("{\"id\":\"X\",\"name\":\"Later\",\"accessory\":\"jetpack\",\"fur\":\"112233\"}"); Check("something unknown doesn't lose the style", later.name == "Later" && later.fur == "112233" && later.accessory == Accessory.none);
+        foreach (var x in Style.Builtins)
+        {
+            var p = new Powers(); bool hero = x.hero != Power.none; f = Fresh(); int most = 0;
+            void Run(double secs, Func<double, int, MouseSample> g) { for (int i = 0; i < (int)(secs * 60); i++) { f.step(1 / 60.0, g(i / 60.0, i)); p.Step(1 / 60.0, x.hero, x, f.pos, 0.72, f.anim.act, f.cue, f.pos); most = Math.Max(most, p.Sparks(x, 0.72).Count); } }
+            Run(3, (t, i) => At(500 + 700 * Math.Sin(t * 4), 500 + 300 * Math.Cos(t * 5))); int behind = most; Run(3, (t, i) => At(500, 500)); most = 0; Run(0.4, (t, i) => { var m = At(500, 500); m.leftClicks = i == 2 ? 1 : 0; return m; });
+            Check(x.name + ": trail and tap", hero ? behind > 15 && most > 3 : behind == 0 && most == 0, $"trail {behind}, tap {most}"); Run(45, (t, i) => At(500, 500)); Check(x.name + ": nothing left while asleep", p.Empty);
+        }
+        // Long fur, and own recordings
+        var fluffy = Style.Builtins.First(x => x.id == "simba"); int parts = 0;
+        foreach (Act act in Enum.GetValues(typeof(Act))) foreach (Accessory wear in Enum.GetValues(typeof(Accessory))) { var x = fluffy.Copy(); x.accessory = wear; var a = new Animator { heading = 1 }; a.play(act); for (int i = 0; i < 40; i++) { a.step(1 / 20f); parts = Math.Max(parts, Rig.Build(a.pose, x, a.heading + a.spin, a.eyes, -1, a.time).prims.Count); } }
+        Check("long fur fits the renderer", parts > 60 && parts <= 100, parts); Check("long fur survives saving", Style.FromJson(js.Deserialize<Dictionary<string, object>>(js.Serialize(fluffy.ToJson()))).Key == fluffy.Key && !Style.Builtins[0].ToJson().ContainsKey("hair"));
+        string rec = Path.Combine(Store.Folder, "my cat.wav"); using (var from = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("purr.wav")) using (var to = File.Create(rec)) from.CopyTo(to);
+        var c1 = new Model(); c1.Select("simba"); Check("no recording at first", c1.Own == null); Check("a recording can be played", Sounds.Playable(rec)); File.WriteAllText(rec + ".mp3", "not a sound"); Check("a broken one is refused", !Sounds.Playable(rec + ".mp3"));
+        c1.UseSound(rec); string mine = Path.Combine(Store.Folder, c1.Own.file); Check("keeps its own copy", File.Exists(mine) && c1.Own.on && c1.Own.name == "my cat.wav"); c1.UseOwn(false); c1.Save(); var c2 = new Model(); Check("the switch survives a restart", c2.Own != null && !c2.Own.on); c2.UseOwn(true);
+        c2.Edit(x => x.fur = "101010"); Check("a changed copy keeps the sound", c2.Current.id != "simba" && c2.Own?.on == true); c2.Remove(c2.Current); Check("deleting the copy leaves Simba's sound", File.Exists(mine)); c2.Select("simba"); c2.UseSound(rec); Check("a new sound replaces the old file", !File.Exists(mine) && c2.Own != null);
+        c2.set.voices = new Dictionary<string, Voice> { ["simba"] = new Voice { file = "..\\outside.wav" } }; c2.Save(); Check("never plays files from elsewhere", new Model().Own == null); c2.set.voices = new Dictionary<string, Voice>(); c2.Select("midnight"); c2.Save();
         b1.AtLogin = true; bool on = b1.AtLogin; b1.AtLogin = false; Check("opens at sign-in, and can be turned off", on && !b1.AtLogin);
         File.WriteAllText(path, log.ToString()); return ok;
     }
@@ -356,7 +377,7 @@ static class SelfTest
         Check("every button works", bad == null, steps + " presses");
         foreach (var l in Lang.All)
         {
-            step = "language " + l.id; model.Speak(l.id); var on = new[] { "bear", "fox", "marmalade", "santa", "midnight", "smoke" };
+            step = "language " + l.id; model.Speak(l.id); var on = new[] { "bear", "fox", "marmalade", "voltpaw", "simba", "smoke" };
             foreach (var look in new[] { "yarn", "parts" })
             {
                 s.Dress(look); for (int i = 0; i < 6; i++) { if (l.id != "en" && i != 5 && (look == "yarn") != (i % 2 == 0)) continue; model.Select(on[i]); s.OpenTab(i); Wait(0.2); s.Snap(Path.Combine(dir, l.id + "-" + look + "-" + i + ".png")); }
@@ -372,7 +393,7 @@ static class SelfTest
         step = "rodent"; foreach (var id in new[] { "syrian", "fancyrat" }) { model.Select(id); foreach (int i in new[] { 0, 2, 5 }) { s.OpenTab(i); Wait(0.3); s.Snap(Path.Combine(dir, "studio-" + id + "-" + i + ".png")); } } foreach (int i in new[] { 0, 2, 5 }) s.ClickForm(i); Check("every setting of a rodent moves", bad == null, bad); model.Remove(model.Current);
         step = "own styles"; model.Select("fox"); model.Edit(x => x.fur = "3366FF"); model.Add(Style.Surprise()); Wait(0.6); s.Snap(Path.Combine(dir, "studio-own.png"));
         foreach (bool red in new[] { true, false }) { Model.Red = red; Still.AppIcon(Style.Builtins[1], 256).Save(Path.Combine(dir, red ? "icon-yarn.png" : "icon-parts.png")); }
-        step = "every setting"; int pressed = 0; foreach (var look in new[] { "parts", "yarn" }) { s.Dress(look); for (int i = 0; i < 6; i++) { pressed += s.ClickForm(i); Wait(0.05); } } Check("every setting moves", pressed > 100 && bad == null, pressed + " " + bad); Check("the design is remembered", model.set.look == "yarn"); s.Snap(Path.Combine(dir, "studio-after.png")); Check("own styles appear", model.custom.Count == 2 && bad == null, bad);
+        step = "every setting"; int pressed = 0; foreach (var look in new[] { "parts", "yarn" }) { s.Dress(look); for (int i = 0; i < 6; i++) { model.Edit(x => x.animal = Animal.cat); pressed += s.ClickForm(i); Wait(0.05); } } Check("every setting moves", pressed > 100 && bad == null, pressed + " " + bad); Check("the design is remembered", model.set.look == "yarn"); s.Snap(Path.Combine(dir, "studio-after.png")); Check("own styles appear", model.custom.Count == 2 && bad == null, bad);
         step = "closing"; s.Close(); Wait(0.2); Check("closes", bad == null, bad); File.WriteAllText(Path.Combine(dir, "studio.txt"), log.ToString()); return ok;
     }
 }

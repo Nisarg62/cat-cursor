@@ -22,10 +22,11 @@ static class Program
     {
         string After(string flag) { int i = Array.IndexOf(args, flag); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         if (After("--guard") is string pid) return Guard(int.Parse(pid));
-        bool testing = args.Any(a => a.EndsWith("test") || a == "--sheet" || a == "--icon");
+        bool testing = args.Any(a => a.EndsWith("test") || a == "--sheet" || a == "--heroes" || a == "--icon");
         try
         {
             if (After("--sheet") is string sheet) { Still.Sheet(sheet); Toys.Sheet(Path.ChangeExtension(sheet, null) + "-toys.png"); Still.Rodents(Path.ChangeExtension(sheet, null) + "-rodents.png"); return 0; }
+            if (After("--heroes") is string heroes) { Still.Heroes(heroes); return 0; }
             if (After("--icon") is string icon) { Still.Ico(Style.Builtins[0], icon); return 0; }
             if (After("--logictest") is string log) return SelfTest.Logic(log) ? 0 : 1;
             if (After("--colourtest") is string colours) return ColourPickerTests.Run(colours) ? 0 : 1;

@@ -90,6 +90,7 @@ sealed partial class Animator
         landingTime += dt * (moving && landingTime >= 0 ? 1.65f : 1);
         burstTime = landingTime;
     }
+    public float wind;              // lifts a cape: 0 hangs, 1 flies straight back
     float blinkAt = 2, twitchAt = 3;
     public Plaything toys = Plaything.yarn, toy = Plaything.yarn;     // what it may play with, and the toy in use
     public float toyTime, toyShow;      // it pops in, and shrinks away when play stops
@@ -130,12 +131,13 @@ sealed partial class Animator
         landingTime = -1;
         if (a == Act.play) { toy = kin == null ? toys.Pick() : toy == Plaything.wheel ? Plaything.walnut : Plaything.wheel; flips = toy == Plaything.wheel && (int)random(0, flipEvery) == 0; }      // a rodent's two pastimes take turns
     }
-    public void seek(float x) { t = x; toyTime = x; toyShow = act == Act.play ? 1 : 0; bedTime = x; bedShow = act == Act.sleep && kin != null ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; pose = target(); motion = default; }
+    public void seek(float x) { t = x; toyTime = x; toyShow = act == Act.play ? 1 : 0; bedTime = x; bedShow = act == Act.sleep && kin != null ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; wind = act == Act.run ? 1 : act == Act.walk ? 0.45f : 0; pose = target(); motion = default; }
 
     public void step(float dt)
     {
         time += dt;
         if (act == Act.play && toy.Rodents() != (kin != null)) play(Act.play, true);      // changed into another animal while playing
+        wind += ((act == Act.run ? 1 : act == Act.walk || act == Act.drag ? 0.45f : act == Act.fall ? 0.7f : 0) - wind) * (1 - (float)Math.Exp(-7 * dt));
         // While the button is held, freeze the tap at the moment of contact.
         if (held && (act == Act.leftPaw || act == Act.rightPaw || act == Act.bothPaws) && t > 0.16f) t = 0.16f; else t += dt;
         if (lasts is float d && t > d) t = d;
@@ -318,7 +320,6 @@ sealed partial class Animator
             if (time > blinkAt) { p.eyeOpen = 0; }
             if (time > twitchAt) { p.earBack += 0.3f; }
         }
-        return p;
     }
 
     void roll(ref Pose p) {
