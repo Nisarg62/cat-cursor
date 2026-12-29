@@ -97,10 +97,12 @@ sealed class Tray : NativeWindow, IDisposable
     {
         model = m; overlay = o; app = a; CreateHandle(new CreateParams());
         Native.RegisterHotKey(Handle, 1, 0x4000 | 1 | 2 | 4, 'C');       // Ctrl + Alt + Shift + C
-        icon = new NotifyIcon { Text = "Cat Cursor", ContextMenuStrip = new ContextMenuStrip { ImageScalingSize = new Size(28, 28) } };
+        var menu = new ContextMenuStrip();
+        TrayMenu.Style(menu, model);
+        icon = new NotifyIcon { Text = "Cat Cursor", ContextMenuStrip = menu };
         icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) OpenStudio(); };
-        icon.ContextMenuStrip.Opening += (s, e) => { Fill(icon.ContextMenuStrip.Items); e.Cancel = false; };
-        Fill(icon.ContextMenuStrip.Items); Draw(); icon.Visible = true; model.Changed += Draw;
+        menu.Opening += (s, e) => { TrayMenu.Style(menu, model); Fill(menu.Items); e.Cancel = false; };
+        Fill(menu.Items); Draw(); icon.Visible = true; model.Changed += Draw;
     }
     protected override void WndProc(ref Message m) { if (m.Msg == 0x312) model.Toggle(!model.set.enabled); base.WndProc(ref m); }
 
@@ -110,23 +112,59 @@ sealed class Tray : NativeWindow, IDisposable
         var s = model.Current; if (drawn == s.Key) return; drawn = s.Key;
         using (var b = Still.Head(s, Math.Max(16, SystemInformation.SmallIconSize.Width))) { var h = b.GetHicon(); icon.Icon = Icon.FromHandle(h); if (handle != IntPtr.Zero) Native.DestroyIcon(handle); handle = h; }
     }
+    readonly List<Image> menuImages = new List<Image>();
+    void ClearMenu(ToolStripItemCollection l)
+    {
+        l.Clear();
+        foreach (var img in menuImages) img.Dispose();
+        menuImages.Clear();
+    }
+    Image Keep(Image img) { menuImages.Add(img); return img; }
     void Fill(ToolStripItemCollection l)
     {
-        void Add(string t, Action a, bool on = false, string keys = null, bool ok = true) => l.Add(new ToolStripMenuItem(t, null, (s, e) => a()) { Checked = on, ShortcutKeyDisplayString = keys, Enabled = ok });
-        l.Clear();
-        Add(Lang.L(model.set.enabled ? "menu.off" : "menu.on"), () => model.Toggle(!model.set.enabled), false, "Ctrl+Alt+Shift+C"); l.Add(new ToolStripSeparator());
-        var styles = new ToolStripMenuItem(Lang.L("menu.style")); ((ToolStripDropDownMenu)styles.DropDown).ImageScalingSize = new Size(28, 28);
-        foreach (var s in model.All) { string id = s.id; styles.DropDownItems.Add(new ToolStripMenuItem(s.Title.Replace("&", "&&"), Studio.ThumbPicture(s, 56), (o, e) => model.Select(id)) { Checked = id == model.Current.id }); }
-        l.Add(styles); l.Add(SizeMenu(model));
-        Add(Lang.L(overlay.HasYarn ? "menu.yarnAway" : "menu.yarnThrow"), overlay.ToggleYarn, ok: model.set.enabled);
-        Add(Lang.L("menu.sounds"), () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.PreviewSound(); }, model.set.sounds); l.Add(new ToolStripSeparator());
-        Add(Lang.L("menu.customize"), OpenStudio); Add(Lang.L("menu.quit"), app.Shutdown);
+        ToolStripMenuItem Add(string t, Action a, bool on = false, string keys = null, bool ok = true, Image img = null)
+        {
+            var item = new ToolStripMenuItem(t, img, (s, e) => a()) { Checked = on, ShortcutKeyDisplayString = keys, Enabled = ok };
+            TrayMenu.Pad(item);
+            l.Add(item);
+            return item;
+        }
+        ClearMenu(l);
+        Add(Lang.L(model.set.enabled ? "menu.off" : "menu.on"), () => model.Toggle(!model.set.enabled), false, "Ctrl+Alt+Shift+C", img: Keep(TrayMenu.PowerDot(model.set.enabled, model, 20)));
+        l.Add(new ToolStripSeparator { Margin = new Padding(0, 3, 0, 3) });
+        var styles = new ToolStripMenuItem(Lang.L("menu.style"), Keep(Still.Head(model.Current, 22)));
+        TrayMenu.Pad(styles, true);
+        var styleDrop = (ToolStripDropDownMenu)styles.DropDown;
+        TrayMenu.Style(styleDrop, model, 28);
+        foreach (var s in model.All)
+        {
+            string id = s.id;
+            var pick = new ToolStripMenuItem(s.Title.Replace("&", "&&"), Keep(Studio.ThumbPicture(s, 56)), (o, e) => model.Select(id)) { Checked = id == model.Current.id };
+            TrayMenu.Pad(pick);
+            styleDrop.Items.Add(pick);
+        }
+        l.Add(styles);
+        var sizes = SizeMenu(model);
+        sizes.Image = Keep(TrayMenu.SizeIcon(model, 20));
+        TrayMenu.Pad(sizes, true);
+        l.Add(sizes);
+        Add(Lang.L(overlay.HasYarn ? "menu.yarnAway" : "menu.yarnThrow"), overlay.ToggleYarn, ok: model.set.enabled, img: Keep(TrayMenu.YarnIcon(model, 20)));
+        Add(Lang.L("menu.sounds"), () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.PreviewSound(); }, model.set.sounds);
+        l.Add(new ToolStripSeparator { Margin = new Padding(0, 3, 0, 3) });
+        Add(Lang.L("menu.customize"), OpenStudio, img: Keep(TrayMenu.SlidersIcon(model, 20)));
+        Add(Lang.L("menu.quit"), app.Shutdown);
     }
     /// Nothing is ticked when the slider was set to something else.
     public static ToolStripMenuItem SizeMenu(Model model)
     {
         var sizes = new ToolStripMenuItem(Lang.L("cursor.size"));
-        foreach (var (name, size) in Model.Sizes) sizes.DropDownItems.Add(new ToolStripMenuItem(Lang.L("size." + name), null, (o, e) => model.Resize(size)) { Checked = Math.Abs(model.set.size - size) < 0.5 });
+        TrayMenu.Style((ToolStripDropDownMenu)sizes.DropDown, model, 20);
+        foreach (var (name, size) in Model.Sizes)
+        {
+            var pick = new ToolStripMenuItem(Lang.L("size." + name), null, (o, e) => model.Resize(size)) { Checked = Math.Abs(model.set.size - size) < 0.5 };
+            TrayMenu.Pad(pick);
+            sizes.DropDownItems.Add(pick);
+        }
         return sizes;
     }
     public void OpenStudio()
@@ -135,5 +173,5 @@ sealed class Tray : NativeWindow, IDisposable
         if (studio.WindowState == System.Windows.WindowState.Minimized) studio.WindowState = System.Windows.WindowState.Normal;
         studio.Show(); studio.Activate();
     }
-    public void Dispose() { Native.UnregisterHotKey(Handle, 1); icon.Visible = false; icon.Dispose(); DestroyHandle(); }
+    public void Dispose() { Native.UnregisterHotKey(Handle, 1); icon.Visible = false; if (icon.ContextMenuStrip != null) ClearMenu(icon.ContextMenuStrip.Items); icon.Dispose(); if (handle != IntPtr.Zero) Native.DestroyIcon(handle); DestroyHandle(); }
 }
