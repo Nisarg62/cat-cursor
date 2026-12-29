@@ -141,7 +141,7 @@ sealed class Overlay
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
             float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, deaf = false; uint lastInput = 0; string pointer = "";
             bool paused = false;
-            IntPtr lastWindow = IntPtr.Zero, lastActive = IntPtr.Zero;
+            IntPtr lastWindow = IntPtr.Zero, lastActive = IntPtr.Zero, lastUnder = IntPtr.Zero;
             double checkUntil = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (!stop)
@@ -207,8 +207,10 @@ sealed class Overlay
                     menu = Native.GetGUIThreadInfo(0, ref gt) && (gt.flags & 0x14) != 0;
                     var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away = hears == Hearing.elsewhere;
                 }
-                // Start can come forward on release or take focus a few frames later.
+                // Start, taskbar, and topmost popups/toasts can come forward without a click.
                 if (ears.buttonChanged) checkUntil = now + 0.2;
+                var under = Native.WindowFromPoint(at);
+                if (!away && (under != lastUnder && under != win.Handle && under != dot.Handle)) { raiseWindow = true; lastUnder = under; }
                 if (!away && now < checkUntil)
                 {
                     var active = Native.GetForegroundWindow();
@@ -216,7 +218,7 @@ sealed class Overlay
                     lastActive = active;
                 }
                 ears.buttonChanged = false;
-                if (!away && raiseWindow) { win.Raise(); trail.Under(win); if (DotVisible) dot.Raise(); }     // the taskbar and Start menu come forward whenever used
+                if (!away && raiseWindow) { win.Raise(); trail.Under(win); if (DotVisible) dot.Raise(); }     // keep above taskbar, Start, and topmost popups
                 // Prefer the wheel-message total when present, avoiding double counting raw input in the same frame.
                 double wheelScroll = wheel.Drain();
                 double scrollDelta = wheelScroll != 0 ? wheelScroll : ears.scroll;

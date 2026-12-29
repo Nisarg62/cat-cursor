@@ -115,6 +115,10 @@ sealed class Tray : NativeWindow, IDisposable
     readonly List<Image> menuImages = new List<Image>();
     void ClearMenu(ToolStripItemCollection l)
     {
+        foreach (ToolStripItem item in l)
+            if (item is ToolStripMenuItem mi)
+                foreach (ToolStripItem sub in mi.DropDownItems)
+                    if (sub is ToolStripControlHost host) host.Control?.Dispose();
         l.Clear();
         foreach (var img in menuImages) img.Dispose();
         menuImages.Clear();
@@ -132,18 +136,7 @@ sealed class Tray : NativeWindow, IDisposable
         ClearMenu(l);
         Add(Lang.L(model.set.enabled ? "menu.off" : "menu.on"), () => model.Toggle(!model.set.enabled), false, "Ctrl+Alt+Shift+C", img: Keep(TrayMenu.PowerDot(model.set.enabled, model, 20)));
         l.Add(new ToolStripSeparator { Margin = new Padding(0, 3, 0, 3) });
-        var styles = new ToolStripMenuItem(Lang.L("menu.style"), Keep(Still.Head(model.Current, 22)));
-        TrayMenu.Pad(styles, true);
-        var styleDrop = (ToolStripDropDownMenu)styles.DropDown;
-        TrayMenu.Style(styleDrop, model, 28);
-        foreach (var s in model.All)
-        {
-            string id = s.id;
-            var pick = new ToolStripMenuItem(s.Title.Replace("&", "&&"), Keep(Studio.ThumbPicture(s, 56)), (o, e) => model.Select(id)) { Checked = id == model.Current.id };
-            TrayMenu.Pad(pick);
-            styleDrop.Items.Add(pick);
-        }
-        l.Add(styles);
+        l.Add(TrayMenu.CreateStyleMenu(model, icon.ContextMenuStrip, img => menuImages.Add(img)));
         var sizes = SizeMenu(model);
         sizes.Image = Keep(TrayMenu.SizeIcon(model, 20));
         TrayMenu.Pad(sizes, true);
