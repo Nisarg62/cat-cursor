@@ -5,8 +5,57 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using System.Windows.Forms;
 using Skin = global::Style;
+
+/// Shared DwmFlush-paced ticker so tray menu animations run at the monitor's native
+/// refresh rate (60/120/144/165+ Hz) without WM_TIMER's 15.6 ms ceiling.
+static class DisplaySync
+{
+    static readonly object gate = new object();
+    static readonly List<Entry> list = new List<Entry>();
+    static readonly ManualResetEventSlim wake = new ManualResetEventSlim(false);
+    static Thread thread;
+
+    sealed class Entry { public Control host; public Action tick; public volatile bool queued; }
+
+    public static object Subscribe(Control host, Action tick)
+    {
+        var e = new Entry { host = host, tick = tick };
+        lock (gate)
+        {
+            if (thread == null) { thread = new Thread(Run) { IsBackground = true, Name = "tray vsync" }; thread.Start(); }
+            if (!list.Contains(e)) list.Add(e);
+            wake.Set();
+        }
+        return e;
+    }
+
+    public static void Unsubscribe(object token)
+    {
+        if (!(token is Entry e)) return;
+        lock (gate) { list.Remove(e); if (list.Count == 0) wake.Reset(); }
+    }
+
+    static void Run()
+    {
+        while (true)
+        {
+            wake.Wait();
+            Entry[] snap;
+            lock (gate) { snap = list.ToArray(); if (snap.Length == 0) { wake.Reset(); continue; } }
+            if (Native.DwmFlush() != 0) Thread.Sleep(8);
+            foreach (var e in snap)
+            {
+                if (e.queued || e.host == null || e.host.IsDisposed || !e.host.IsHandleCreated) continue;
+                e.queued = true;
+                try { e.host.BeginInvoke((Action)(() => { try { if (!e.host.IsDisposed) e.tick(); } finally { e.queued = false; } })); }
+                catch (InvalidOperationException) { e.queued = false; }
+            }
+        }
+    }
+}
 
 /// Colours and typography matching the Studio window's active look (yarn or parts).
 sealed class CatMenuTheme
@@ -87,7 +136,7 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
 {
     readonly CatMenuTheme t;
     ToolStripDropDownMenu owner;
-    readonly Timer anim = new Timer { Interval = 16 };
+    object syncToken;
     float pillY, pillH, pillAlpha;
     float targetY, targetH, targetAlpha;
     bool initialized;
@@ -103,7 +152,6 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
     {
         t = theme;
         RoundedEdges = true;
-        anim.Tick += OnTick;
     }
 
     public void Attach(ToolStripDropDownMenu menu)
@@ -121,7 +169,7 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
 
     public void Detach()
     {
-        anim.Stop();
+        StopSync();
         fading = false;
         if (owner == null) return;
         owner.Opened -= OnMenuOpened;
@@ -142,10 +190,10 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
         HookItems(owner);
         StartFade();
     }
-    void OnMenuClosed(object s, EventArgs e) { anim.Stop(); fading = false; }
+    void OnMenuClosed(object s, EventArgs e) { StopSync(); fading = false; }
     void OnMenuMouseMove(object s, MouseEventArgs e) => UpdateTarget();
     void OnMenuMouseLeave(object s, EventArgs e) { targetAlpha = 0f; EnsureTimer(); }
-    void OnMenuDisposed(object s, EventArgs e) { Detach(); anim.Dispose(); }
+    void OnMenuDisposed(object s, EventArgs e) => Detach();
 
     void HookItems(ToolStripDropDownMenu menu)
     {
@@ -170,11 +218,16 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
 
     void EnsureTimer()
     {
-        if (!anim.Enabled && owner != null && !owner.IsDisposed)
+        if (syncToken == null && owner != null && !owner.IsDisposed)
         {
             lastTick = Stopwatch.GetTimestamp();
-            anim.Start();
+            syncToken = DisplaySync.Subscribe(owner, OnTick);
         }
+    }
+
+    void StopSync()
+    {
+        if (syncToken != null) { DisplaySync.Unsubscribe(syncToken); syncToken = null; }
     }
 
     void UpdateTarget()
@@ -194,9 +247,9 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
         EnsureTimer();
     }
 
-    void OnTick(object sender, EventArgs e)
+    void OnTick()
     {
-        if (owner == null || owner.IsDisposed) { anim.Stop(); return; }
+        if (owner == null || owner.IsDisposed) { StopSync(); return; }
         float dt = Math.Max(0.001f, Math.Min(0.05f, (float)Since(lastTick)));
         lastTick = Stopwatch.GetTimestamp();
         bool busy = false;
@@ -221,7 +274,7 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
             if (pillAlpha <= 0.01f) initialized = false;
             owner.Invalidate(true);
         }
-        if (!busy) anim.Stop();
+        if (!busy) StopSync();
     }
 
     internal static GraphicsPath RoundRect(RectangleF r, float radius)
@@ -395,7 +448,7 @@ sealed class StylePickerPanel : Control
     readonly List<Entry> entries = new List<Entry>();
     readonly CatMenuTheme t;
     readonly Action<string> onPick;
-    readonly Timer anim = new Timer { Interval = 16 };
+    object syncToken;
     const int RowH = 36, ThumbPx = 28, PadX = 6, PadY = 6, BarW = 10, MaxVisible = 9;
     float scrollY, targetScrollY, pillContentY, targetPillContentY, pillAlpha, targetPillAlpha;
     long introStart, lastTick; bool introActive;
@@ -412,7 +465,6 @@ sealed class StylePickerPanel : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         BackColor = t.card;
         Cursor = Cursors.Hand;
-        anim.Tick += OnTick;
 
         int maxText = 110;
         foreach (var s in model.All)
@@ -437,12 +489,17 @@ sealed class StylePickerPanel : Control
 
     void EnsureTimer()
     {
-        if (!anim.Enabled && !IsDisposed) { lastTick = Stopwatch.GetTimestamp(); anim.Start(); }
+        if (syncToken == null && !IsDisposed) { lastTick = Stopwatch.GetTimestamp(); syncToken = DisplaySync.Subscribe(this, OnTick); }
     }
 
-    void OnTick(object sender, EventArgs e)
+    void StopSync()
     {
-        if (IsDisposed) { anim.Stop(); return; }
+        if (syncToken != null) { DisplaySync.Unsubscribe(syncToken); syncToken = null; }
+    }
+
+    void OnTick()
+    {
+        if (IsDisposed) { StopSync(); return; }
         float dt = Math.Max(0.001f, Math.Min(0.05f, (float)Since(lastTick)));
         lastTick = Stopwatch.GetTimestamp();
         bool busy = false;
@@ -464,7 +521,7 @@ sealed class StylePickerPanel : Control
         else { pillContentY = targetPillContentY; pillAlpha = targetPillAlpha; if (pillAlpha <= 0.01f) pillInit = false; }
 
         Invalidate();
-        if (!busy) anim.Stop();
+        if (!busy) StopSync();
     }
 
     public void ScrollToSelected(bool animate = false)
@@ -642,7 +699,7 @@ sealed class StylePickerPanel : Control
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { anim.Stop(); anim.Dispose(); foreach (var en in entries) en.thumb?.Dispose(); entries.Clear(); }
+        if (disposing) { StopSync(); foreach (var en in entries) en.thumb?.Dispose(); entries.Clear(); }
         base.Dispose(disposing);
     }
 }
