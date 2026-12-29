@@ -140,7 +140,7 @@ sealed class Overlay
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
             float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, deaf = false; uint lastInput = 0; string pointer = "";
-            bool paused = false;
+            bool paused = false, videoFullScreen = false;
             IntPtr lastWindow = IntPtr.Zero, lastActive = IntPtr.Zero, lastUnder = IntPtr.Zero;
             double checkUntil = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -159,6 +159,7 @@ sealed class Overlay
                 if (foreground != lastWindow || slow > 0.2)
                 {
                     lastWindow = foreground;
+                    videoFullScreen = script == null && GamePause.IsFullScreenBrowser(foreground);
                     bool game = GamePause.Matches(foreground);
                     if (game != paused)
                     {
@@ -241,8 +242,9 @@ sealed class Overlay
                 if (script == null && follower.cue is Act cue) model.Sound(cue, follower.anim.echo);
                 if (follower.idle < 0.05 || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
 
+                bool videoIdle = videoFullScreen && !deaf && follower.idle > 2.5;
                 // Hide the cursor independently of its shape. Refresh the scheme fallback after theme changes.
-                string want = script != null || !model.set.hidePointer || away ? "own" : (model.set.showDot && !typing ? "dot" : "none") + S;
+                string want = script != null || !model.set.hidePointer || away ? "own" : (model.set.showDot && !typing && !videoIdle ? "dot" : "none") + S;
                 if (want != pointer || raise > 2)
                 {
                     if (want == "own") SystemPointer.Restore();
@@ -261,7 +263,7 @@ sealed class Overlay
                 if (DotVisible) dot.Present(at.x - radius, at.y - radius, 1);
                 if (raise > 2) raise = 0;
 
-                fade += ((typing || away ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
+                fade += ((typing || videoIdle || away ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
                 double z = S * k * follower.shrink, x0 = follower.pos.x * S - Rig.OriginX * z, y0 = -follower.pos.y * S + Rig.OriginY * z;
                 int left = (int)Math.Floor(x0), bottom = (int)Math.Ceiling(y0), w = (int)Math.Ceiling(Rig.CanvasW * z) + 1, h = (int)Math.Ceiling(Rig.CanvasH * z) + 1;
                 if (fade > 0.01 || script != null)

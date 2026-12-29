@@ -46,14 +46,14 @@ static class GamePause
         kind == "NotifyIconOverflowWindow" || kind == "TopLevelWindowForOverflowXamlIsland" ||
         kind == "ControlCenterWindow" || kind == "XamlExplorerHostIslandWindow";
 
-    /// The caller checks focus changes immediately and also rechecks in-place resizes.
-    public static bool Matches(IntPtr window)
+    /// True when a browser (Chrome, Edge, Brave, Firefox) is in edge-to-edge fullscreen
+    /// such as YouTube fullscreen video or F11, even if WS_MAXIMIZE remains set.
+    public static bool IsFullScreenBrowser(IntPtr window)
     {
         if (window == IntPtr.Zero || !GetClientRect(window, out var client)) return false;
 
         var name = new StringBuilder(256);
-        if (GetClassName(window, name, name.Capacity) <= 0) return false;
-        string kind = name.ToString();
+        if (GetClassName(window, name, name.Capacity) <= 0 || !IsBrowser(name.ToString())) return false;
 
         var origin = new Native.POINT();
         var monitor = new Native.MONITORINFO { size = Marshal.SizeOf(typeof(Native.MONITORINFO)) };
@@ -65,17 +65,29 @@ static class GamePause
         client.r += origin.x;
         client.b += origin.y;
 
-        // Browsers (Chrome, Edge, Brave, Firefox) can keep WS_MAXIMIZE set even during
-        // YouTube/HTML5 fullscreen video, so check them before the IsZoomed guard.
-        if (IsBrowser(kind))
-        {
-            bool busyFull = Native.SHQueryUserNotificationState(out int bs) == 0 && (bs == BusyFullScreen || bs == D3DFullScreen);
-            if (busyFull && Covers(client, monitor.all)) return true;
-            bool taskbarHidden = Covers(monitor.work, monitor.all);
-            return !taskbarHidden && CoversExactly(client, monitor.all);
-        }
+        bool busyFull = Native.SHQueryUserNotificationState(out int bs) == 0 && (bs == BusyFullScreen || bs == D3DFullScreen);
+        if (busyFull && Covers(client, monitor.all)) return true;
+        bool taskbarHidden = Covers(monitor.work, monitor.all);
+        return !taskbarHidden && CoversExactly(client, monitor.all);
+    }
 
-        if (IsZoomed(window) || KeepVisible(kind)) return false;
+    /// The caller checks focus changes immediately and also rechecks in-place resizes.
+    public static bool Matches(IntPtr window)
+    {
+        if (window == IntPtr.Zero || IsZoomed(window) || !GetClientRect(window, out var client)) return false;
+
+        var name = new StringBuilder(256);
+        if (GetClassName(window, name, name.Capacity) <= 0 || KeepVisible(name.ToString())) return false;
+
+        var origin = new Native.POINT();
+        var monitor = new Native.MONITORINFO { size = Marshal.SizeOf(typeof(Native.MONITORINFO)) };
+        if (!ClientToScreen(window, ref origin) ||
+            !Native.GetMonitorInfo(MonitorFromWindow(window, 0), ref monitor)) return false;
+
+        client.l = origin.x;
+        client.t = origin.y;
+        client.r += origin.x;
+        client.b += origin.y;
 
         bool d3dFullScreen = Native.SHQueryUserNotificationState(out int state) == 0 && state == D3DFullScreen;
         if (d3dFullScreen) return Covers(client, monitor.all);
