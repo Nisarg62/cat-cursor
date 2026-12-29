@@ -141,12 +141,36 @@ static class Sounds
         lock (began) { if (began.TryGetValue("own", out var t) && (DateTime.UtcNow - t).TotalSeconds < 0.45) return; began["own"] = DateTime.UtcNow; }
         Stage().BeginInvoke(new Action(() => { player?.Close(); var p = player = new MediaPlayer { Volume = volume }; p.MediaEnded += (o, e) => p.Close(); p.Open(new Uri(file)); p.Play(); }));       // closed at the end, so the file isn't held
     }
+    static bool ValidWav(string file)
+    {
+        try
+        {
+            using (var r = new BinaryReader(File.OpenRead(file)))
+            {
+                if (r.BaseStream.Length < 44 || new string(r.ReadChars(4)) != "RIFF") return false;
+                r.ReadInt32();
+                if (new string(r.ReadChars(4)) != "WAVE") return false;
+                bool fmt = false, data = false;
+                while (r.BaseStream.Position + 8 <= r.BaseStream.Length)
+                {
+                    string id = new string(r.ReadChars(4)); int size = r.ReadInt32();
+                    if (size < 0 || r.BaseStream.Position + size > r.BaseStream.Length) return false;
+                    if (id == "fmt ") { if (size < 16) return false; r.ReadUInt16(); ushort ch = r.ReadUInt16(); uint rate = r.ReadUInt32(); r.ReadBytes(6); ushort bits = r.ReadUInt16(); if (ch == 0 || rate == 0 || bits == 0) return false; r.BaseStream.Seek(size - 16, SeekOrigin.Current); fmt = true; }
+                    else if (id == "data") { data = size > 0; r.BaseStream.Seek(Math.Min(r.BaseStream.Length - r.BaseStream.Position, size + (size & 1)), SeekOrigin.Current); }
+                    else r.BaseStream.Seek(Math.Min(r.BaseStream.Length - r.BaseStream.Position, size + (size & 1)), SeekOrigin.Current);
+                }
+                return fmt && data;
+            }
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
+    }
     /// Whether Windows can play it, and it has sound.
     public static bool Playable(string file)
     {
+        if (string.Equals(Path.GetExtension(file), ".wav", StringComparison.OrdinalIgnoreCase) && ValidWav(file)) return true;
         var done = new ManualResetEvent(false); bool good = false; MediaPlayer p = null; var s = Stage();
         s.BeginInvoke(new Action(() => { p = new MediaPlayer { IsMuted = true }; p.MediaOpened += (o, e) => { good = p.HasAudio; done.Set(); }; p.MediaFailed += (o, e) => done.Set(); p.Open(new Uri(file)); }));
-        done.WaitOne(8000); s.Invoke(new Action(() => p.Close())); return good;
+        done.WaitOne(8000); s.Invoke(new Action(() => p?.Close())); return good;
     }
 
     /// For the tests: the sounds that are missing or empty.
