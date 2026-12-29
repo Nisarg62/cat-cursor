@@ -108,4 +108,8 @@ The Windows version is in `windows/` (C#, no extra packages). `dotnet build wind
 
 On a Mac, your own styles are saved in `~/Library/Application Support/Cat Cursor/styles.json`. `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` runs the checks without moving your pointer. `promo/` draws the video and pictures, and `promo/sound.py` makes every sound and the music.
 
-Inspired by the "Cat cursor" concept by [bitan paul (@bitan_builds)](https://x.com/bitan_builds/status/2136065279038029899). All code and drawings here were made from scratch.
+## Credits
+
+- **Original project:** [brocketdesign/cat-cursor](https://github.com/brocketdesign/cat-cursor) — core macOS & Windows apps, characters, GPU shaders, sounds, and community PRs (`#4`, `#38`, `#39`, `#40`, `#48`, `#73`, `#77`, `#81`, `#84`, `#86`, `#88`, `#92`, `#97`, `#102`, `#103`, `#107`, `#108`, `#109`, `#110`, `#112`).
+- **Enhancements fork:** [Newlyk/Cat-Cursor-Enhancements-and-new-features](https://github.com/Newlyk/Cat-Cursor-Enhancements-and-new-features) — Spotify reactions (`Spotify.cs`), typing paw-tapping animation, richer idle animations, rotating nap poses, bedtime quilt & nightcap, and the tortoiseshell-and-white coat pattern.
+- **Original concept:** Inspired by the "Cat cursor" concept by [bitan paul (@bitan_builds)](https://x.com/bitan_builds/status/2136065279038029899). All code and drawings here were made from scratch.
