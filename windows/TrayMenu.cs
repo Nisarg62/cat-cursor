@@ -87,7 +87,7 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
 {
     readonly CatMenuTheme t;
     ToolStripDropDownMenu owner;
-    readonly Timer anim = new Timer { Interval = 8 };
+    readonly Timer anim = new Timer { Interval = 16 };
     float pillY, pillH, pillAlpha;
     float targetY, targetH, targetAlpha;
     bool initialized;
@@ -95,7 +95,6 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
     bool fading;
 
     static readonly PropertyInfo DoubleBuf = typeof(Control).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic);
-    static double NowSec() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
     static double Since(long start) => (Stopwatch.GetTimestamp() - start) / (double)Stopwatch.Frequency;
 
     public CatMenuTheme Theme => t;
@@ -110,20 +109,43 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
     public void Attach(ToolStripDropDownMenu menu)
     {
         if (owner == menu) return;
+        Detach();
         owner = menu;
         try { DoubleBuf?.SetValue(menu, true, null); } catch { }
-        menu.Opened += (s, e) =>
-        {
-            initialized = false;
-            pillAlpha = targetAlpha = 0f;
-            HookItems(menu);
-            StartFade();
-        };
-        menu.Closed += (s, e) => { anim.Stop(); fading = false; };
-        menu.MouseMove += (s, e) => UpdateTarget();
-        menu.MouseLeave += (s, e) => { targetAlpha = 0f; EnsureTimer(); };
-        menu.Disposed += (s, e) => { anim.Stop(); anim.Dispose(); };
+        menu.Opened += OnMenuOpened;
+        menu.Closed += OnMenuClosed;
+        menu.MouseMove += OnMenuMouseMove;
+        menu.MouseLeave += OnMenuMouseLeave;
+        menu.Disposed += OnMenuDisposed;
     }
+
+    public void Detach()
+    {
+        anim.Stop();
+        fading = false;
+        if (owner == null) return;
+        owner.Opened -= OnMenuOpened;
+        owner.Closed -= OnMenuClosed;
+        owner.MouseMove -= OnMenuMouseMove;
+        owner.MouseLeave -= OnMenuMouseLeave;
+        owner.Disposed -= OnMenuDisposed;
+        foreach (ToolStripItem it in owner.Items)
+            if (it is ToolStripMenuItem mi) mi.MouseEnter -= OnItemEnter;
+        owner = null;
+    }
+
+    void OnMenuOpened(object s, EventArgs e)
+    {
+        if (owner == null) return;
+        initialized = false;
+        pillAlpha = targetAlpha = 0f;
+        HookItems(owner);
+        StartFade();
+    }
+    void OnMenuClosed(object s, EventArgs e) { anim.Stop(); fading = false; }
+    void OnMenuMouseMove(object s, MouseEventArgs e) => UpdateTarget();
+    void OnMenuMouseLeave(object s, EventArgs e) { targetAlpha = 0f; EnsureTimer(); }
+    void OnMenuDisposed(object s, EventArgs e) { Detach(); anim.Dispose(); }
 
     void HookItems(ToolStripDropDownMenu menu)
     {
@@ -238,12 +260,13 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
         using (var b = new SolidBrush(t.card))
             g.FillRectangle(b, e.AffectedBounds);
 
-        // Draw the gliding pill highlight across the full menu width so it is never clipped on the right.
+        // Draw the gliding pill highlight using the full menu client width so it is never clipped.
         if (owner == e.ToolStrip && pillAlpha > 0.01f && pillH > 2f)
         {
             Smooth(g);
             float padX = 7f;
-            var r = new RectangleF(padX, pillY, Math.Max(0f, e.AffectedBounds.Width - padX * 2f), pillH);
+            float fullW = owner.ClientSize.Width;
+            var r = new RectangleF(padX, (float)Math.Round(pillY), Math.Max(0f, fullW - padX * 2f), (float)Math.Round(pillH));
             int a = Math.Max(0, Math.Min(255, (int)Math.Round(pillAlpha * 255f)));
             using (var path = RoundRect(r, Math.Min(9f, r.Height * 0.34f)))
             using (var b = new SolidBrush(Color.FromArgb(a, t.accent)))
@@ -372,7 +395,7 @@ sealed class StylePickerPanel : Control
     readonly List<Entry> entries = new List<Entry>();
     readonly CatMenuTheme t;
     readonly Action<string> onPick;
-    readonly Timer anim = new Timer { Interval = 8 };
+    readonly Timer anim = new Timer { Interval = 16 };
     const int RowH = 36, ThumbPx = 28, PadX = 6, PadY = 6, BarW = 10, MaxVisible = 9;
     float scrollY, targetScrollY, pillContentY, targetPillContentY, pillAlpha, targetPillAlpha;
     long introStart, lastTick; bool introActive;
@@ -548,12 +571,13 @@ sealed class StylePickerPanel : Control
         CatMenuRenderer.Smooth(g);
         g.Clear(t.card);
         int rightPad = PadX + (NeedsScroll ? BarW + 2 : 0);
+        float sy = (float)Math.Round(scrollY);
 
         // Active pet subtle background tint.
         for (int i = 0; i < entries.Count; i++)
         {
             if (!entries[i].active) continue;
-            float y = PadY + i * RowH - scrollY;
+            float y = PadY + i * RowH - sy;
             if (y + RowH < 0 || y > Height) continue;
             var pill = new RectangleF(PadX, y + 2, Width - PadX - rightPad, RowH - 4);
             using (var path = CatMenuRenderer.RoundRect(pill, 9f))
@@ -561,8 +585,8 @@ sealed class StylePickerPanel : Control
                 g.FillPath(fill, path);
         }
 
-        // Gliding hover pill in content space so fast scrolling never tears or lags.
-        float screenPillY = pillContentY - scrollY;
+        // Gliding hover pill in content space, snapped to whole pixels so scrolling never tears.
+        float screenPillY = (float)Math.Round(pillContentY - sy);
         if (pillAlpha > 0.01f)
         {
             var pill = new RectangleF(PadX, screenPillY, Width - PadX - rightPad, RowH - 4);
@@ -576,7 +600,7 @@ sealed class StylePickerPanel : Control
         int visIndex = 0;
         for (int i = 0; i < entries.Count; i++)
         {
-            float y = PadY + i * RowH - scrollY;
+            float y = PadY + i * RowH - sy;
             if (y + RowH < 0 || y > Height) continue;
             float shift = 0f;
             if (introActive)
@@ -631,8 +655,14 @@ static class TrayMenu
     public static void Style(ToolStripDropDownMenu menu, Model model, int iconSize = 22)
     {
         var theme = CatMenuTheme.For(model);
-        var renderer = new CatMenuRenderer(theme);
-        menu.Renderer = renderer;
+        var existing = menu.Renderer as CatMenuRenderer;
+        if (existing == null || existing.Theme != theme)
+        {
+            existing?.Detach();
+            var renderer = new CatMenuRenderer(theme);
+            menu.Renderer = renderer;
+            renderer.Attach(menu);
+        }
         menu.BackColor = theme.card;
         menu.ForeColor = theme.text;
         menu.Font = theme.font;
@@ -641,10 +671,11 @@ static class TrayMenu
         menu.ShowCheckMargin = false;
         menu.ShowImageMargin = true;
         menu.DropShadowEnabled = true;
-        renderer.Attach(menu);
         if (menu.IsHandleCreated) Round(menu.Handle);
-        else menu.HandleCreated += (s, e) => Round(menu.Handle);
+        else { menu.HandleCreated -= OnHandleCreated; menu.HandleCreated += OnHandleCreated; }
     }
+
+    static void OnHandleCreated(object s, EventArgs e) { if (s is Control c) Round(c.Handle); }
 
     public static ToolStripMenuItem CreateStyleMenu(Model model, ContextMenuStrip root, Action<Image> keep)
     {
@@ -661,7 +692,7 @@ static class TrayMenu
         drop.DropShadowEnabled = true;
         renderer.Attach(drop);
         if (drop.IsHandleCreated) Round(drop.Handle);
-        else drop.HandleCreated += (s, e) => Round(drop.Handle);
+        else { drop.HandleCreated -= OnHandleCreated; drop.HandleCreated += OnHandleCreated; }
 
         var picker = new StylePickerPanel(model, theme, id => { root.Close(); model.Select(id); });
         var host = new ToolStripControlHost(picker) { AutoSize = false, Size = picker.Size, Margin = Padding.Empty, Padding = Padding.Empty };

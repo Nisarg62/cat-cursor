@@ -117,8 +117,12 @@ sealed class Tray : NativeWindow, IDisposable
     {
         foreach (ToolStripItem item in l)
             if (item is ToolStripMenuItem mi)
+            {
+                if (mi.DropDown?.Renderer is CatMenuRenderer r) r.Detach();
                 foreach (ToolStripItem sub in mi.DropDownItems)
                     if (sub is ToolStripControlHost host) host.Control?.Dispose();
+                if (mi.HasDropDownItems) mi.DropDown?.Dispose();
+            }
         l.Clear();
         foreach (var img in menuImages) img.Dispose();
         menuImages.Clear();
