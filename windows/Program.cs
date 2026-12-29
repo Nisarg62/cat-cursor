@@ -93,10 +93,13 @@ sealed class Tray : NativeWindow, IDisposable
 {
     readonly Model model; readonly Overlay overlay; readonly System.Windows.Application app; readonly NotifyIcon icon; Studio studio; string drawn; IntPtr handle;
 
+    readonly bool spotifyHotKey;
+
     public Tray(Model m, Overlay o, System.Windows.Application a)
     {
         model = m; overlay = o; app = a; CreateHandle(new CreateParams());
         Native.RegisterHotKey(Handle, 1, 0x4000 | 1 | 2 | 4, 'C');       // Ctrl + Alt + Shift + C
+        spotifyHotKey = Native.RegisterHotKey(Handle, 2, 0x4000 | 4, (int)Keys.CapsLock);       // Shift + Caps Lock
         var menu = new ContextMenuStrip();
         TrayMenu.Style(menu, model);
         icon = new NotifyIcon { Text = "Cat Cursor", ContextMenuStrip = menu };
@@ -104,7 +107,21 @@ sealed class Tray : NativeWindow, IDisposable
         menu.Opening += (s, e) => { TrayMenu.Style(menu, model); Fill(menu.Items); e.Cancel = false; };
         Fill(menu.Items); Draw(); icon.Visible = true; model.Changed += Draw;
     }
-    protected override void WndProc(ref Message m) { if (m.Msg == 0x312) model.Toggle(!model.set.enabled); base.WndProc(ref m); }
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x312)
+        {
+            if ((int)m.WParam == 2) ToggleSpotify();
+            else model.Toggle(!model.set.enabled);
+        }
+        base.WndProc(ref m);
+    }
+    void ToggleSpotify()
+    {
+        model.set.spotify = !model.set.spotify;
+        model.SaveSoon();
+        icon.ShowBalloonTip(1200, "Cat Cursor", model.set.spotify ? "Spotify reactions ON" : "Spotify reactions OFF", ToolTipIcon.Info);
+    }
 
     /// The icon follows the chosen style.
     void Draw()
@@ -147,6 +164,7 @@ sealed class Tray : NativeWindow, IDisposable
         l.Add(sizes);
         Add(Lang.L(overlay.HasYarn ? "menu.yarnAway" : "menu.yarnThrow"), overlay.ToggleYarn, ok: model.set.enabled, img: Keep(TrayMenu.YarnIcon(model, 20)));
         Add(Lang.L("menu.sounds"), () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.PreviewSound(); }, model.set.sounds);
+        Add(Lang.L("menu.spotify"), ToggleSpotify, model.set.spotify, spotifyHotKey ? "Shift+Caps Lock" : null);
         l.Add(new ToolStripSeparator { Margin = new Padding(0, 3, 0, 3) });
         Add(Lang.L("menu.customize"), OpenStudio, img: Keep(TrayMenu.SlidersIcon(model, 20)));
         Add(Lang.L("menu.quit"), app.Shutdown);

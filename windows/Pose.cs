@@ -2,11 +2,14 @@ using System;
 using System.Runtime.InteropServices;
 using static M;
 
-enum Act { idle, walk, run, sit, loading, sleep, wake, leftPaw, rightPaw, bothPaws, drag, fall, purr, stretch, meow, roll, play }
+enum Act { idle, walk, run, sit, loading, sleep, wake, leftPaw, rightPaw, bothPaws, drag, fall, purr, stretch, meow, roll, play, groom, knead, yawn, wave, ask, coy, typing, rise, sniff, scratch, earShake, loafRest }
 enum EyeMode { open = 0, happy = 1, closed = 2, dizzy = 3 }
 
 static class Acts
 {
+    public static bool IsQuietActivity(this Act a) =>
+        a == Act.sniff || a == Act.scratch || a == Act.earShake || a == Act.loafRest;
+
     public static string Label(this Act a) => Lang.L("move." + a);
     /// Length of one play; null = lasts as long as the situation does.
     public static float? Duration(this Act a)
@@ -20,6 +23,17 @@ static class Acts
             case Act.stretch: return 1.3f;
             case Act.wake: return 0.9f;
             case Act.meow: return 1.1f;
+            case Act.groom: return 3.2f;
+            case Act.knead: return 3.6f;
+            case Act.yawn: return 2.4f;
+            case Act.wave: return 1.25f;
+            case Act.rise: return 0.56f;
+            case Act.ask: return 2.8f;
+            case Act.coy: return 1.75f;
+            case Act.sniff: return 2.55f;
+            case Act.scratch: return 2.6f;
+            case Act.earShake: return 1.5f;
+            case Act.loafRest: return 5.2f;
             default: return null;
         }
     }
@@ -30,7 +44,7 @@ static class Acts
 struct Pose
 {
     public V3 hip, chest, head, fl, fr, hl, hr, tailBase;
-    public float headYaw, headPitch, headRoll, earBack, tailUp, tailCurl, tailSide, tailSideCurl, rollX, rollY, lift, hipR, chestR, eyeOpen, mouth, tuck, squash, tailWave, slide, tailIn, cheekL, cheekR, wing, flap, snack;
+    public float headYaw, headPitch, headRoll, earBack, tailUp, tailCurl, tailSide, tailSideCurl, rollX, rollY, lift, hipR, chestR, eyeOpen, mouth, tuck, squash, tailWave, slide, tailIn, cheekL, cheekR, wing, flap, snack, washing;
 
     public static readonly Pose Rest = new Pose {
         hip = new V3(-17, 0, 33), chest = new V3(11, 0, 34), head = new V3(23, 0, 58), fl = new V3(13, 7, 5), fr = new V3(13, -7, 5), hl = new V3(-20, 7.5f, 5), hr = new V3(-20, -7.5f, 5), tailBase = new V3(-11, 0, 7),
@@ -40,11 +54,11 @@ struct Pose
     static readonly Pose Speed = new Pose {
         hip = All(1), chest = All(1), head = All(0.82f), fl = All(1.5f), fr = All(1.5f), hl = All(1.5f), hr = All(1.5f), tailBase = All(1),
         headYaw = 0.8f, headPitch = 0.8f, headRoll = 0.7f, earBack = 0.95f, tailUp = 0.55f, tailCurl = 0.42f, tailSide = 0.5f, tailSideCurl = 0.4f,
-        rollX = 0.8f, rollY = 0.8f, lift = 1, hipR = 1, chestR = 1, eyeOpen = 2, mouth = 1.4f, tuck = 1.2f, squash = 0.9f, tailWave = 0.6f, slide = 1, tailIn = 0.7f, cheekL = 0.9f, cheekR = 0.9f, wing = 1, flap = 2.6f, snack = 1.4f };
+        rollX = 0.8f, rollY = 0.8f, lift = 1, hipR = 1, chestR = 1, eyeOpen = 2, mouth = 1.4f, tuck = 1.2f, squash = 0.9f, tailWave = 0.6f, slide = 1, tailIn = 0.7f, cheekL = 0.9f, cheekR = 0.9f, wing = 1, flap = 2.6f, snack = 1.4f, washing = 1 };
     static readonly Pose Calm = new Pose {
         hip = All(0.68f), chest = All(0.68f), head = All(0.55f), fl = All(1), fr = All(1), hl = All(1), hr = All(1), tailBase = All(1),
         headYaw = 0.6f, headPitch = 0.5f, headRoll = 0.5f, earBack = 0.35f, tailUp = 0.75f, tailCurl = 0.7f, tailSide = 0.5f, tailSideCurl = 0.55f,
-        rollX = 0.8f, rollY = 1, lift = 0.8f, hipR = 0.6f, chestR = 0.6f, eyeOpen = 1, mouth = 0.7f, tuck = 1, squash = 0.34f, tailWave = 1, slide = 0.8f, tailIn = 1, cheekL = 0.4f, cheekR = 0.4f, wing = 0.75f, flap = 0.8f, snack = 1 };
+        rollX = 0.8f, rollY = 1, lift = 0.8f, hipR = 0.6f, chestR = 0.6f, eyeOpen = 1, mouth = 0.7f, tuck = 1, squash = 0.34f, tailWave = 1, slide = 0.8f, tailIn = 1, cheekL = 0.4f, cheekR = 0.4f, wing = 0.75f, flap = 0.8f, snack = 1, washing = 1 };
 
     /// Moves `a` towards `goal` as if every joint hung on a spring.
     public static unsafe void Spring(ref Pose a, ref Pose v, Pose goal, float rate, float dt)
@@ -74,6 +88,13 @@ sealed partial class Animator
     public float heading = -2.3f;   // ground angle; 0 = right, -pi/2 = towards the viewer
     public float phase;             // walk cycle
     public float gait = 1.3f;       // cycles per second, set by the follower
+    public int napPose;
+    public bool resting, tuckedIn, music;
+    public float tapStrength = 1;
+    public int band;
+    public float rock, pulse, beatPhase;
+    bool sittingDown, sniffStanding;
+    Pose riseFrom;
     public bool held;               // button still down: keep the paw on the ground
     public float rollAngle, rollSpeed = 5, loudness = 0.7f;
     // Seconds from paw contact. The brief negative lead-in lets the ball turn upright in the air.
@@ -113,6 +134,10 @@ sealed partial class Animator
     public void play(Act a, bool restart = false)
     {
         if (a == act && !restart) return;
+        if (a == Act.sniff) sniffStanding = pose.hip.z > 26;
+        if (a == Act.rise) { riseFrom = pose; motion = default; }
+        sittingDown = (a == Act.sit || a == Act.typing) &&
+            (act == Act.idle || act == Act.walk || act == Act.run || act == Act.wake);
         // A kick of squash and stretch sells the change of move.
         if (act == Act.run && (a == Act.idle || a == Act.walk) || (act == Act.roll && !landing)) motion.squash -= 2.6f;
         else if (a == Act.run) motion.squash -= 1.6f;
@@ -160,14 +185,18 @@ sealed partial class Animator
             case Act.sleep: case Act.sit: case Act.loading: rate = 11; break;
             case Act.play: rate = 24; break;
         }
+        if (sittingDown) rate = 8 + (rate - 8) * smooth((t - 0.18f) / 0.45f);
+        if (act == Act.sit && music) rate = 24;
         // Whole-body rotations wrap, so unwind them before blending back.
         bool wheeling = act == Act.play && toy == Plaything.wheel;      // the wheel may take it right round, without a stop at the top
         if (act != Act.roll && abs(pose.rollY) > PI) { pose.rollY = wrapAngle(pose.rollY); if (!wheeling) motion.rollY = 0; }
         var goal = target(); if (wheeling) goal.rollY = pose.rollY + wrapAngle(goal.rollY - pose.rollY);
-        Pose.Spring(ref pose, ref motion, goal, landing ? 48 : rate, min(dt, 0.05f));
+        if (act == Act.rise) { pose = goal; motion = default; }
+        else Pose.Spring(ref pose, ref motion, goal, landing ? 48 : rate, min(dt, 0.05f));
+        if (act == Act.sit && music) pose.mouth = motion.mouth = 0;
         if (landing) { pose.lift = goal.lift; motion.lift = 0; }
         if (act == Act.roll) { pose.rollY = goal.rollY; motion.rollY = 0; }
-        pose.squash = clamp(pose.squash, -0.22f, 0.2f); pose.eyeOpen = clamp01(pose.eyeOpen); pose.mouth = max(0, pose.mouth); pose.tuck = clamp01(pose.tuck); pose.wing = clamp01(pose.wing); pose.snack = clamp01(pose.snack);
+        pose.squash = clamp(pose.squash, -0.22f, 0.2f); pose.eyeOpen = clamp(pose.eyeOpen, 0, act == Act.ask ? 1.66f : 1); pose.mouth = max(0, pose.mouth); pose.tuck = clamp01(pose.tuck); pose.wing = clamp01(pose.wing); pose.snack = clamp01(pose.snack);
         pose.earBack = clamp(pose.earBack, -0.15f, 1);
         if (act != Act.roll && !bird) { pose.tailUp = max(-0.35f, pose.tailUp); pose.tailCurl = max(-0.12f, pose.tailCurl); }
     }
@@ -179,7 +208,9 @@ sealed partial class Animator
             switch (act)
             {
                 case Act.sleep: return nap > 0.8f ? EyeMode.closed : EyeMode.open;
-                case Act.purr: case Act.meow: return EyeMode.happy;
+                case Act.purr: case Act.meow: case Act.wave: return EyeMode.happy;
+                case Act.groom: case Act.yawn: return t > 0.45f && !finished && lasts is float d && t < d - 0.35f ? EyeMode.closed : EyeMode.open;
+                case Act.knead: return t > 0.65f && t < 3 ? EyeMode.happy : EyeMode.open;
                 case Act.fall: return EyeMode.dizzy;
                 case Act.sit when kin != null && washing != null: return EyeMode.closed;
                 case Act.play when flips && t > 5.6f && t < 9.95f: return t > 7.7f && t < 9.4f ? EyeMode.dizzy : EyeMode.open;
@@ -233,10 +264,23 @@ sealed partial class Animator
             p.tailUp -= push * 0.12f; p.tailSide -= bend * 0.8f; p.tailSideCurl -= bend * 0.05f;
             p.headYaw += bend * 0.35f; p.headRoll -= bend * 0.16f; p.head.y += bend * 3; p.hip.y -= bend * 2;
         }
-        if (act == Act.idle || act == Act.sit || act == Act.walk || act == Act.loading || act == Act.play) {
+        if (act == Act.idle || act == Act.sit || act == Act.walk || act == Act.loading || act == Act.typing || act == Act.play) {
             if (time > blinkAt) { p.eyeOpen = 0; }
             if (time > twitchAt) { p.earBack += 0.3f; if (bird && act != Act.play) { p.wing = 0.3f; p.flap = 0.5f; } }
         }
+        if (act == Act.sit && resting && !music && !bird && kin == null) {
+            // Look towards a sound, pause, then watch the tip of the tail.
+            float cycle = t % 12;
+            float listen = smooth((cycle - 0.8f) / 0.65f) * smooth((3.7f - cycle) / 0.8f);
+            float watch = smooth((cycle - 5.2f) / 0.8f) * smooth((8.1f - cycle) / 0.9f);
+            p.headYaw += viewSide * (0.6f * listen - 0.48f * watch);
+            p.headRoll += viewSide * (0.22f * listen - 0.12f * watch);
+            p.headPitch += 0.18f * listen - 0.42f * watch;
+            p.head.z += 3 * listen - 7 * watch;
+            p.earBack += 0.2f * listen;
+            p.tailSideCurl += viewSide * 0.13f * watch * sin(time * 4);
+        }
+        if (act == Act.sit && music && !bird) dance(ref p);
         return p;
     }
 
@@ -250,13 +294,40 @@ sealed partial class Animator
         break; case Act.walk: walk(ref p);
         break; case Act.run: run(ref p);
         break; case Act.sit: sit(ref p);
+        break; case Act.wave: case Act.groom: case Act.knead: case Act.yawn: restMove(ref p);
+        break; case Act.sniff: sniffIdle(ref p);
+        break; case Act.scratch: case Act.earShake: case Act.loafRest: quietActivity(ref p);
+        break; case Act.rise: p = stand();
+        break; case Act.typing:
+            sit(ref p);
+            float rhythm = t * 9 + 0.36f * sin(t * 3.4f);
+            float beat = sin(rhythm), tap = tapStrength * smooth(t / 0.43f);
+            float lean = smooth(t / 0.5f) * (0.28f + 0.72f * tapStrength);
+            p.headYaw = clamp(wrapAngle(-PI / 2 - heading), -0.5f, 0.5f) + 0.05f * beat * tap;
+            p.headPitch -= 0.32f * lean;
+            p.headRoll = 0.08f * viewSide * lean + 0.03f * beat * tap;
+            p.head += new V3(4 * lean, 0, -4 * lean + 0.55f * cos(2 * rhythm) * tap);
+            p.chest += new V3(3 * lean, 0, -3 * lean);
+            p.fl += new V3(12 * lean - 2 * beat * tap, 3 * lean, 10 * max(0, beat) * tap);
+            p.fr += new V3(12 * lean + 2 * beat * tap, -3 * lean, 10 * max(0, -beat) * tap);
+            p.tailSide *= viewSide; p.tailSideCurl *= viewSide;
+            p.eyeOpen = 0.98f - 0.06f * lean;
+        break; case Act.ask: case Act.coy: attention(ref p);
         break; case Act.play: if (toy == Plaything.wheel) wheel(ref p); else if (toy == Plaything.walnut) munch(ref p); else toy.Pose(ref p, t);
         break; case Act.loading:
             sit(ref p);
             if (kin != null) { nibble(ref p); break; }
             p.headRoll = sin(time * 2.6f) * 0.2f; p.head.y = -sin(time * 2.6f) * 2.5f;
         break; case Act.sleep:
-            if (kin != null) { if (nap < 0) dig(ref p); else curl(ref p); } else if (t < 0.45f) { sit(ref p); } else { loaf(ref p); }
+            if (kin != null) { if (nap < 0) dig(ref p); else curl(ref p); } else if (t < 0.45f) { sit(ref p); } else {
+                napMove(ref p);
+                float dream = t % 18;
+                float twitch = smooth((dream - 11) / 0.5f) * (1 - smooth((dream - 13) / 0.6f));
+                p.earBack += twitch * (0.35f + 0.3f * sin(t * 16));
+                p.fl.x += twitch * (5 + 5 * sin(t * 11)); p.fr.x += twitch * (5 - 5 * sin(t * 11));
+                p.tailSideCurl += 0.1f * twitch * sin(t * 5);
+                p.headRoll += 0.14f * twitch;
+            }
         break; case Act.wake:
             if (t < 0.12f) { loaf(ref p); } else if (t < 0.65f) { bow(ref p); if (kin != null) yawn(ref p, smooth((t - 0.12f) / 0.2f)); }
         break; case Act.stretch when kin != null: if (t < 2.35f) { sprawl(ref p); }
@@ -370,8 +441,203 @@ sealed partial class Animator
         float b = sin(time * 2.1f);
         p.hip = new V3(-8, 0, 17); p.chest = new V3(4, 0, 38 + b * 0.5f); p.head = new V3(9, 0, 63 + b * 0.8f); p.hipR = 18.5f + b * 0.2f; p.chestR = 14.5f;
         p.fl = new V3(12, 5, 5); p.fr = new V3(12, -5, 5); p.hl = new V3(5, 11, 5); p.hr = new V3(5, -11, 5);
+        if (sittingDown) {
+            float fold = smooth(t / 0.42f), rise = smooth((t - 0.12f) / 0.42f);
+            p.hip = V3.Mix(Pose.Rest.hip, p.hip, fold);
+            p.hl = V3.Mix(Pose.Rest.hl, p.hl, fold); p.hr = V3.Mix(Pose.Rest.hr, p.hr, fold);
+            p.hipR = Pose.Rest.hipR + (p.hipR - Pose.Rest.hipR) * fold;
+            p.chest = V3.Mix(Pose.Rest.chest, p.chest, rise);
+            p.head = V3.Mix(Pose.Rest.head, p.head, rise);
+        }
         p.tailBase = new V3(-13, 0, -10); p.tailUp = -0.1f; p.tailCurl = 0.07f + max(0, sin(time * 1.3f)) * 0.09f;
         p.tailSide = 0.85f + sin(time * 0.9f) * 0.12f; p.tailSideCurl = 0.25f + sin(time * 0.9f - 0.8f) * 0.07f; p.tailWave = 0;
+        if (sittingDown) {
+            float settle = smooth(t / 0.56f);
+            p.tailBase = V3.Mix(Pose.Rest.tailBase, p.tailBase, settle);
+            p.tailUp = Pose.Rest.tailUp + (p.tailUp - Pose.Rest.tailUp) * settle;
+            p.tailSide *= settle; p.tailSideCurl *= settle;
+        }
+    }
+    unsafe Pose stand() {
+        Pose a = riseFrom, b = Pose.Rest;
+        float u = clamp01(t / Act.rise.Duration().Value), k = smooth(u);
+        float* start = (float*)&a, end = (float*)&b;
+        for (int i = 0; i < sizeof(Pose) / 4; i++) start[i] += (end[i] - start[i]) * k;
+        float lean = sin(PI * u);
+        a.head += new V3(5, 0, -6) * lean;
+        a.chest.x += 3 * lean;
+        a.hip.z = riseFrom.hip.z + (b.hip.z - riseFrom.hip.z) * smooth((u - 0.17f) / 0.83f);
+        a.fl = V3.Mix(riseFrom.fl, b.fl, smooth(u * 2));
+        a.fr = V3.Mix(riseFrom.fr, b.fr, smooth(u * 2));
+        return a;
+    }
+    void dance(ref Pose p) {
+        float sway = sin(beatPhase), nod = 0.5f - 0.5f * cos(beatPhase * 2);
+        float kick = max(nod * 0.78f, pulse);
+        p.headYaw = clamp(wrapAngle(-PI / 2 - heading), -0.82f, 0.82f);
+        p.headRoll = 0.095f * sway;
+        p.headPitch += 0.14f - 0.15f * kick;
+        p.head.z -= 1.25f * kick;
+        if (band <= 1) return;
+        float power = rock * smooth(t / 0.45f);
+        float hard = smooth((power - 0.44f) / 0.5f);
+        float wild = smooth((power - 0.78f) / 0.22f);
+        float fast = sin(beatPhase * 3);
+        p.headPitch -= (0.57f * kick + 0.28f * hard * fast) * power;
+        p.headRoll += 0.34f * power * sway + 0.24f * wild * fast;
+        p.head += new V3(6 * kick * power, 10 * sway * power, -kick * 6 * power);
+        p.chest.y += 7 * sway * power;
+        p.rollX += 0.21f * hard * sway;
+        float pump = 13 * sway + 7 * hard * fast;
+        p.fl += new V3(13, 15, 34 + pump) * power;
+        p.fr += new V3(13, -15, 34 - pump) * power;
+        p.lift += (9 * power + 12 * hard + 10 * wild) * max(0, 1 - 1.42f * kick);
+        p.earBack += 0.55f * kick * power;
+        p.tailUp += power * (0.8f + 0.38f * sway);
+        p.tailSideCurl += 0.24f * power * sin(beatPhase - 0.7f);
+        p.eyeOpen = 1 - 0.95f * wild * smooth(kick);
+    }
+    void attention(ref Pose p) {
+        sit(ref p);
+        float side = viewSide, look = clamp(wrapAngle(-PI / 2 - heading), -0.8f, 0.8f);
+        p.tailSide *= side; p.tailSideCurl *= side;
+        if (act == Act.ask) {
+            p.headYaw = look;
+            p.headRoll = 0.1f * side * sin(t * 2);
+            p.headPitch += 0.12f;
+            p.tailSideCurl += 0.085f * side * sin(t * 4);
+        } else {
+            float turn = smooth(t / 0.55f) * smooth((1.7f - t) / 0.65f);
+            p.headYaw = look - side * 0.66f * turn;
+            p.headPitch += 0.24f * turn; p.earBack = 0.4f * turn;
+            p.eyeOpen = 1 - 0.85f * turn;
+            p.tailSideCurl += 0.18f * side * sin(t * 8) * turn;
+        }
+    }
+    void napMove(ref Pose p) {
+        float side = viewSide, breath = sin(time * 1.55f);
+        loaf(ref p);
+        p.headYaw = clamp(wrapAngle(-PI / 2 - heading), -0.5f, 0.5f);
+        p.tailSide *= side; p.tailSideCurl *= side;
+        if (tuckedIn) {
+            p.head = new V3(30, 0, 26 + breath * 0.45f);
+            p.headRoll = 0.13f * side;
+            p.headYaw = clamp(wrapAngle(-PI / 2 - heading), -0.8f, 0.8f);
+            p.tailSide = side * 0.8f;
+            p.tailSideCurl = side * 0.37f;
+            return;
+        }
+        switch ((napPose + (int)(t / 38)) % 4) {
+        case 1:
+            p.hip = new V3(-20, 0, 15); p.chest = new V3(12, 0, 14 + breath * 0.6f);
+            p.head = new V3(31, 0, 18 + breath * 0.45f); p.headRoll = side * 0.34f;
+            p.fl = new V3(50, 10, 5); p.fr = new V3(47, -10, 5);
+            p.hl = new V3(-41, 9, 5); p.hr = new V3(-39, -9, 5);
+            p.tailSide = side * 0.58f; p.tailSideCurl = side * 0.07f;
+            break;
+        case 2:
+            p.rollX = side * 2.85f;
+            p.hip = new V3(-17, 0, 31); p.chest = new V3(11, 0, 31 - breath * 0.8f);
+            p.head = new V3(34, 0, 27); p.headYaw = -side * 0.5f; p.headPitch = -0.64f;
+            p.headRoll = side * 0.51f; p.earBack = 0.36f;
+            p.fl = new V3(10, 7, 5); p.fr = new V3(6, -6, 8);
+            p.hl = new V3(-32, 13, 9); p.hr = new V3(-24, -15, 6);
+            p.tailBase = new V3(-13, 0, 4); p.tailSide = -0.55f * side; p.tailSideCurl = -0.12f * side;
+            break;
+        case 3:
+            p.hip = new V3(-14, 0, 16); p.chest = new V3(11, 0, 15 + breath * 0.7f);
+            p.head = new V3(27, 4 * side, 19); p.headRoll = side * 1.1f;
+            p.headYaw = side * 0.64f; p.headPitch = 0.38f;
+            var mitten = new V3(41, 15 * side, 17);
+            if (side > 0) p.fl = mitten; else p.fr = mitten;
+            p.hl.x = p.hr.x = 2; p.tailSideCurl = 0.33f * side;
+            break;
+        }
+    }
+    void sniffIdle(ref Pose p) {
+        if (!sniffStanding) {
+            sit(ref p);
+            p.tailSide *= viewSide; p.tailSideCurl *= viewSide;
+        }
+        float lean = smooth((t - 0.22f) / 0.48f) * smooth((2.3f - t) / 0.55f);
+        float first = smooth((t - 0.76f) / 0.10f) * smooth((1.06f - t) / 0.18f);
+        float second = smooth((t - 1.16f) / 0.10f) * smooth((1.48f - t) / 0.19f);
+        float breath = first + second;
+        float look = smooth((t - 1.51f) / 0.25f) * smooth((2.45f - t) / 0.45f);
+        p.chest.x += 1.8f * lean; p.chest.z -= 1.6f * lean;
+        p.head.x += 5.2f * lean + 2.5f * breath; p.head.z -= 5.8f * lean - 1.5f * breath - 2 * look;
+        p.headPitch += -0.19f * lean + 0.10f * breath + 0.09f * look;
+        p.headYaw = 0.13f * viewSide * look; p.headRoll = 0.1f * viewSide * look;
+        p.earBack += 0.2f * breath; p.eyeOpen -= 0.18f * breath;
+    }
+    void quietActivity(ref Pose p) {
+        sit(ref p);
+        float side = viewSide, end = act.Duration().Value;
+        float amount = smooth(t / 0.48f) * smooth((end - t) / 0.55f);
+        p.tailSide *= side; p.tailSideCurl *= side;
+        p.headYaw = clamp(wrapAngle(-PI / 2 - heading), -0.55f, 0.55f);
+        switch (act) {
+        case Act.scratch:
+            float tap = sin(t * 25);
+            p.head += new V3(-2, side * 4, -11) * amount;
+            p.headRoll = 0.52f * side * amount;
+            p.earBack = 0.34f * amount;
+            p.eyeOpen = 1 - 0.7f * amount;
+            var hind = new V3(5, side * (21 + 2 * tap), 30 + 6 * tap);
+            if (side > 0) p.hl = V3.Mix(p.hl, hind, amount); else p.hr = V3.Mix(p.hr, hind, amount);
+            break;
+        case Act.earShake:
+            float flick = smooth((t - 0.22f) / 0.2f) * smooth((0.94f - t) / 0.32f);
+            p.headRoll += 0.34f * flick * sin(t * 23);
+            p.headYaw += 0.28f * flick * sin(t * 23 + 0.5f);
+            p.earBack += 0.55f * flick;
+            p.eyeOpen -= 0.85f * flick;
+            break;
+        case Act.loafRest:
+            var low = p; loaf(ref low);
+            low.head += new V3(0, 0, 11);
+            p.hip = V3.Mix(p.hip, low.hip, amount);
+            p.chest = V3.Mix(p.chest, low.chest, amount);
+            p.head = V3.Mix(p.head, low.head, amount);
+            p.fl = V3.Mix(p.fl, new V3(5, 6, 5), amount);
+            p.fr = V3.Mix(p.fr, new V3(5, -6, 5), amount);
+            p.eyeOpen -= 0.64f * amount;
+            break;
+        }
+    }
+    void restMove(ref Pose p) {
+        sit(ref p);
+        float side = viewSide, end = act.Duration().Value;
+        float amount = smooth(t / 0.32f) * smooth((end - t) / 0.38f);
+        p.tailSide *= side; p.tailSideCurl *= side;
+        p.headYaw = clamp(wrapAngle(-PI / 2 - heading), -0.55f, 0.55f);
+        if (act == Act.yawn) {
+            float open = smooth((t - 0.35f) / 0.72f) * smooth((end - t - 0.28f) / 0.58f);
+            p.headPitch += 0.48f * open; p.mouth = open;
+            p.head.z += 4 * amount; p.chest.z += 3 * amount; p.earBack = 0.62f * open;
+        } else if (act == Act.knead) {
+            float beat = sin(t * 10);
+            p.chest += new V3(6, 2 * beat, -13 + 1.6f * cos(t * 20)) * amount;
+            p.head += new V3(10, 2 * beat, -19 + 2 * cos(t * 20)) * amount;
+            p.headPitch -= 0.32f * amount; p.headRoll = 0.11f * beat * amount;
+            p.fl += new V3(16 - 4 * beat, 3, 12 * max(0, beat)) * amount;
+            p.fr += new V3(16 + 4 * beat, -3, 12 * max(0, -beat)) * amount;
+            p.tailSideCurl += 0.08f * amount * sin(t * 4);
+        } else {
+            bool wave = act == Act.wave;
+            float sweep = 0.5f - 0.5f * cos(2 * PI * (t - 0.32f) * (wave ? 2.6f : 1.15f));
+            float near = side;
+            V3 paw = wave ? new V3(6, near * (28 + 9 * sweep), 49 + 12 * sweep)
+                          : new V3(34 - 6 * sweep, near * (11 + 12 * sweep), 43 + 19 * sweep);
+            if (near > 0) p.fl = V3.Mix(p.fl, paw, amount); else p.fr = V3.Mix(p.fr, paw, amount);
+            p.headRoll = near * amount * (wave ? -0.26f : 0.32f * sweep);
+            if (!wave) {
+                p.washing = amount;
+                p.head.z -= amount * (8 - 4 * sweep); p.headPitch -= amount * (0.65f - 0.36f * sweep);
+                p.headYaw += near * 0.16f * amount; p.mouth = 0.35f * amount * (1 - sweep);
+                p.earBack = 0.45f * amount * sweep;
+            }
+        }
     }
     void loaf(ref Pose p) {
         if (kin != null) { curl(ref p); return; }

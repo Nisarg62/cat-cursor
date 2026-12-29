@@ -22,7 +22,7 @@ static class Store
 sealed class Settings
 {
     public string selected = "midnight", language = "", look = "yarn", toy = "yarn", voice = "auto";       // no language follows the computer
-    public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true;
+    public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, typingAnim = false, naps = true, sounds = true, spotify = true;
     public volatile bool pauseInGames = true;
     public double size = 72, opacity = 1, soundVolume = 0.5;
     public string[] mutedSounds = Array.Empty<string>();

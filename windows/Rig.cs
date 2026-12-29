@@ -19,7 +19,7 @@ struct Uniforms
     public V4 p2;       // mouth, spinner (-1 = none), nose, eye size
     public V4 p3;       // shadow alpha, pupil size, animal, 2 = bare paws
 }
-enum Part { body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle, cheek = 13, beak = 13, wing = 14, tongue = 15, snack = 16, quill = 13, quillCoat = 14, figure = 15, panel = 16, trim = 17, energy = 18 }
+enum Part { body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle, cheek = 13, beak = 13, wing = 14, tongue = 15, snack = 16, quill = 13, quillCoat = 14, figure = 15, panel = 16, trim = 17, energy = 18, quilt = 19, cap = 20, fleece = 21, pom = 22 }
 
 sealed class RigFrame
 {
@@ -39,13 +39,13 @@ sealed partial class Rig
 
     readonly RigFrame o = new RigFrame();
     readonly Pose pose; readonly float ch, sh, cx, sx, cy, sy; readonly bool rolling;
-    readonly bool ham; readonly Rodent rod;
+    readonly bool ham; readonly Rodent rod; readonly bool tuckedIn;
     V3 F, L, U; float hs;
 
-    Rig(Pose p, Style s, float heading)
+    Rig(Pose p, Style s, float heading, bool tuckedIn = false)
     {
         ham = s.animal == Animal.hamster; rod = s.Build; if (ham) p = Low(p, s.chub, rod.length);
-        pose = p; ch = cos(heading); sh = sin(heading); cx = cos(p.rollX); sx = sin(p.rollX); cy = cos(p.rollY); sy = sin(p.rollY);
+        pose = p; this.tuckedIn = tuckedIn; ch = cos(heading); sh = sin(heading); cx = cos(p.rollX); sx = sin(p.rollX); cy = cos(p.rollY); sy = sin(p.rollY);
         rolling = abs(p.rollX) > 0.01f || abs(p.rollY) > 0.01f;
     }
     /// Every move is made for a cat. A hamster does the same moves in a low, round body: the back comes down, the head sinks
@@ -90,10 +90,40 @@ sealed partial class Rig
         o.bones.Add(new[] { Flat(root), Flat(knee), Flat(paw), toe });
     }
 
-    public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner, float time, float shadow = 1, float wind = 0)
+    public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner, float time, float shadow = 1, float wind = 0, bool tuckedIn = false)
     {
         if (s.animal == Animal.hedgehog) { pose.hip.z *= 0.82f; pose.chest.z *= 0.82f; pose.head.z *= 0.79f; }
-        return new Rig(pose, s, heading).Run(s, eyes, spinner, time, shadow, wind);
+        return new Rig(pose, s, heading, tuckedIn && s.animal != Animal.bird && s.animal != Animal.godzilla && s.animal != Animal.vader).Run(s, eyes, spinner, time, shadow, wind);
+    }
+
+    void Bedding()
+    {
+        // The quilt follows the breathing torso, with a folded edge below the chin.
+        var back = pose.hip + new V3(-5, 0, -1);
+        var front = pose.chest + new V3(7, 0, -2);
+        Add(back, 23, front, 21, Part.quilt, 3);
+        Add(back + new V3(0, 0, -6), 17, front + new V3(6, 0, -7), 15, Part.quilt, 4);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            var hem = new V3(0, side * 15, -6);
+            Add(back + hem, 12, front + hem, 11, Part.quilt, 4);
+        }
+        Add(front + new V3(4, -17, -4), 4, front + new V3(4, 17, -4), 4, Part.fleece, 1);
+        Add(front + new V3(3, -17, -4), 4, front + new V3(3, -8, 15), 4, Part.fleece, 1);
+        Add(front + new V3(3, 17, -4), 4, front + new V3(3, 8, 15), 4, Part.fleece, 1);
+        Add(front + new V3(3, -8, 15), 4, front + new V3(3, 8, 15), 4, Part.fleece, 1);
+
+        // A soft hat with a rolled brim and a tapered, drooping tip.
+        float sideTip = ch >= 0 ? 1 : -1;
+        var crown = H(-3, 0, 16);
+        var fold = H(-8, -sideTip * 12, 31);
+        var tip = H(-12, -sideTip * 26, 19);
+        Add(crown, 19 * hs, fold, 11 * hs, Part.cap, 3, U);
+        Add(fold, 11 * hs, tip, 3 * hs, Part.cap, 3, U);
+        Add(tip, 6 * hs, tip, 6 * hs, Part.pom, 1);
+        V3 Brim(float angle) => H(17 * cos(angle), 17 * sin(angle), 11);
+        for (int i = 0; i < 12; i++)
+            Add(Brim(i * PI / 6), 3.6f * hs, Brim((i + 1) * PI / 6), 3.6f * hs, Part.fleece, 2, U);
     }
 
     RigFrame Monster(Style s, EyeMode eyes, float spinner, float time, float shadow)
@@ -263,7 +293,7 @@ sealed partial class Rig
         if (s.animal == Animal.hedgehog) Add(H(8, 0, -5), 9 * hs, H(23, 0, -6), 3.1f * hs, Part.muzzle, 4, U);
 
         // Ears
-        float e = s.ears, back = pose.earBack;
+        float e = s.ears, back = tuckedIn ? 1 : pose.earBack;
         if (s.animal == Animal.bird) BirdHead(e, back, s.accessory == Accessory.santa);
         else foreach (float side in new[] { 1f, -1f })
         {
@@ -330,6 +360,7 @@ sealed partial class Rig
         }
 
         if (s.hair > 0) LongFur(s, dorsal, hr, cr, tailAt);
+        if (tuckedIn) Bedding();
 
         // Accessories
         if (s.accessory == Accessory.collar || s.accessory == Accessory.bow)

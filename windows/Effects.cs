@@ -23,7 +23,7 @@ static class Effects
     }
     static readonly Dictionary<string, FontFamily> fonts = new Dictionary<string, FontFamily>();
 
-    public static bool Active(Animator a, Style s = null) => s?.animal == Animal.vader || a.burstTime >= 0 || a.toyShow > 0.02f || a.bedShow > 0.02f || a.act == Act.leftPaw || a.act == Act.rightPaw || a.act == Act.bothPaws || a.act == Act.sleep || a.act == Act.meow || a.act == Act.purr || a.act == Act.fall;
+    public static bool Active(Animator a, Style s = null) => (a.music && a.act == Act.sit) || s?.animal == Animal.vader || a.burstTime >= 0 || a.toyShow > 0.02f || a.bedShow > 0.02f || a.act == Act.leftPaw || a.act == Act.rightPaw || a.act == Act.bothPaws || a.act == Act.sleep || a.act == Act.meow || a.act == Act.wave || a.act == Act.purr || a.act == Act.fall;
 
     /// Sets up `g` so that canvas units, y up, land on the picture.
     public static void Setup(Graphics g, int h, float scale, float ox = 0, float oy = 0)
@@ -39,6 +39,7 @@ static class Effects
     public static void Draw(Graphics g, Animator a, RigFrame f, Style s, bool bones = false)
     {
         float t = a.t, hx = f.head.x, top = f.earTop.y; var accent = Style.Rgb(s.accent);
+        if (a.music && a.act == Act.sit) MusicNotes(g, a, f);
         if (a.toyShow > 0.02f) Toys.Draw(g, a);
         if (a.bedShow > 0.02f) Bed(g, a);
         Weapon(g, a, f, s);
@@ -80,6 +81,12 @@ static class Effects
                 g.RotateTransform((Sin(t * 18) * 0.02f + 0.02f) * 57.3f);
                 Oval(g, new RectangleF(-w / 2, -17, w, 34), 3, al);
                 Text(g, say, 0, 0, 23, Grey(0.04, al), null, 0.03f); g.Restore(st);
+                break;
+            }
+            case Act.wave:
+            {
+                float k = Math.Min(1, t / 1.2f);
+                Heart(g, hx + 20, top - 6 + 26 * k, 8, Fade(Style.Rgb("FF639E"), 1 - k * k), Fade(White, 1 - k * k));
                 break;
             }
             case Act.purr:
@@ -207,6 +214,39 @@ static class Effects
         Line(g, points, Fade(color, alpha * 0.58), width * 1.9f, null);
         Line(g, points, Fade(color, alpha), width, null);
         Line(g, points, Fade(Color.White, alpha), width * 0.44f, null);
+    }
+
+    static void MusicNotes(Graphics g, Animator a, RigFrame f)
+    {
+        var pink = Style.Rgb("FF80B5");
+        var lilac = Style.Rgb("B299FF");
+        int count = Math.Max(1, a.band + 1);
+        for (int i = 0; i < count; i++)
+        {
+            float k = (a.time * (0.38f + 0.11f * a.band) + i / (float)count) % 1;
+            float side = i % 2 == 0 ? 1 : -1;
+            float x = f.head.x + side * (36 + 14 * k + 4 * Sin(k * 7 + i));
+            float y = Math.Min(202, f.head.y + 52 * k - 4);
+            float alpha = Math.Min(1, Math.Min(k, 1 - k) * 6);
+            var color = Fade(i % 2 == 0 ? pink : lilac, alpha);
+            var halo = Fade(White, alpha);
+            var state = g.Save();
+            g.TranslateTransform(x, y);
+            g.RotateTransform(side * (14 + 12 * Sin(k * 6)));
+            float size = 0.82f + 0.085f * a.band;
+            g.ScaleTransform(size, size);
+            Line(g, new[] { new PointF(0, 0), new PointF(0, 9), new PointF(4, 7) }, color, 2.2f, halo);
+            using (var dot = new GraphicsPath()) { dot.AddEllipse(-5, -2, 6, 4.8f); Shape(g, dot, color, halo); }
+            g.Restore(state);
+        }
+        if (a.band == 4)
+        {
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = f.head.x + side * 39, y = f.head.y - 18 + 5 * Sin(a.beatPhase * 4);
+                Line(g, new[] { new PointF(x + side * 3, y + 8), new PointF(x - side * 3, y), new PointF(x + side * 3, y), new PointF(x - side * 3, y - 9) }, Style.Rgb("FFAD32"), 3, White);
+            }
+        }
     }
 
     static Pen Round(Color c, float w) => new Pen(c, w) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };

@@ -143,12 +143,13 @@ sealed class Overlay
             IntPtr lastWindow = IntPtr.Zero, lastActive = IntPtr.Zero, lastUnder = IntPtr.Zero;
             double checkUntil = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            using (var spotify = script == null ? new SystemVolume.Spotify(!model.set.spotify) : null)
             while (!stop)
             {
                 Native.MsgWaitForMultipleObjectsEx(0, IntPtr.Zero, 0, 0x4FF, 4);     // does not wait. PeekMessage alone is not enough: with no messages for 5 s, Windows takes us for hung and puts a copy of the cat on a black box
                 while (Native.PeekMessage(out var msg, IntPtr.Zero, 0, 0, 1)) { Native.TranslateMessage(ref msg); Native.DispatchMessage(ref msg); }
                 while (todo.TryDequeue(out var job)) job();
-                double now = clock.Elapsed.TotalSeconds, dt = Math.Max(0.001, Math.Min(0.05, now - before)); before = now; slow += dt; raise += dt;
+                double now = clock.Elapsed.TotalSeconds, elapsed = Math.Max(0.001, now - before), dt = Math.Min(0.05, elapsed); before = now; slow += dt; raise += dt;
                 if (Native.GetCursorPos(out var spot)) at = spot;       // refused on the permission screen: stay where we were
                 var ci = new Native.CURSORINFO { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.CURSORINFO)) }; bool known = Native.GetCursorInfo(ref ci);
 
@@ -226,18 +227,22 @@ sealed class Overlay
                 // Windows hides clicks in administrator programs from us, so there the guess would be wrong.
                 var li = new Native.LASTINPUT { size = 8 }; Native.GetLastInputInfo(ref li); bool typed = li.time != lastInput && ears.events == 0 && scrollDelta == 0; lastInput = li.time;
                 MouseSample m;
+                if (spotify != null) spotify.paused = !model.set.spotify || away || paused;
+                bool ignoreSpotify = spotify == null || spotify.paused;
                 if (script != null) { scripted += dt; if (!(script(scripted) is MouseSample x)) { done?.Invoke(); return; } m = x; }
                 else
                 {
-                    m = new MouseSample { p = new P2(at.x / S, -at.y / S), left = Down(swapped ? 2 : 1), right = Down(swapped ? 1 : 2), other = Down(4), leftClicks = swapped ? ears.right : ears.left, rightClicks = swapped ? ears.left : ears.right, otherClicks = ears.other, scroll = scrollDelta, volume = said, busy = busy, small = menu, typed = typed };
+                    m = new MouseSample { p = new P2(at.x / S, -at.y / S), left = Down(swapped ? 2 : 1), right = Down(swapped ? 1 : 2), other = Down(4), leftClicks = swapped ? ears.right : ears.left, rightClicks = swapped ? ears.left : ears.right, otherClicks = ears.other, scroll = scrollDelta, volume = said, spotify = ignoreSpotify ? 0 : spotify.peak, master = volume ?? 0, playerVolume = ignoreSpotify ? -1 : spotify.slider, busy = busy, small = menu, typed = typed };
                     said = null;
                 }
                 ears.Clear();
-                if (typed && !deaf && model.set.hideTyping && follower.idle > 0.3) typing = true;
+                if (typed && !deaf && model.set.hideTyping && !model.set.typingAnim && follower.idle > 0.3) typing = true;
+                if (model.set.typingAnim) typing = false;
 
                 double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
+                follower.spotifyOn = model.set.spotify; follower.typingAnim = model.set.typingAnim;
                 var style = model.Current; follower.allowLanding = style.animal != Animal.picture;
-                var was = follower.pos; follower.anim.kin = style.Kin; follower.anim.bird = style.animal == Animal.bird; follower.step(dt, m);
+                var was = follower.pos; follower.anim.kin = style.Kin; follower.anim.bird = style.animal == Animal.bird; follower.step(dt, m, elapsed);
                 if (script == null && follower.cue is Act cue) model.Sound(cue, follower.anim.echo);
                 if (follower.idle < 0.05 || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
 
@@ -273,7 +278,7 @@ sealed class Overlay
                 yarn.Step(dt, at, m.left, S); HasYarn = yarn.Present;
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.
-                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && follower.anim.act != Act.play && !(follower.anim.act == Act.sleep && follower.anim.nap < 0);
+                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && !follower.anim.music && follower.anim.act != Act.typing && follower.anim.act != Act.play && !(follower.anim.act == Act.sleep && follower.anim.nap < 0);
                 if (script != null) Thread.Sleep(8);
                 else if (follower.anim.nap > 1.5f && follower.idle > 45 || fade < 0.01) Thread.Sleep(55);
                 else if (quiet) Thread.Sleep(26);

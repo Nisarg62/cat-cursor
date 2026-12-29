@@ -425,7 +425,10 @@ sealed class Studio : Window
         Level(L("cursor.size"), "size", 36, 150, () => c.size, v => c.size = v); Level(L("cursor.opacity"), "opacity", 0.3, 1, () => c.opacity, v => c.opacity = v); Line(); ToyTiles(); Line();
         Check(L("cursor.hideArrow"), () => c.hidePointer, v => { c.hidePointer = v; dot.IsEnabled = v; model.SaveSoon(); });
         dot = Check(L("cursor.dot"), () => c.showDot, v => { c.showDot = v; model.SaveSoon(); }); dot.IsEnabled = c.hidePointer;
-        Check(L("cursor.typing"), () => c.hideTyping, v => { c.hideTyping = v; model.SaveSoon(); }); Check(L("cursor.naps"), () => c.naps, v => { c.naps = v; model.SaveSoon(); }); Line();
+        Check(L("cursor.typing"), () => c.hideTyping, v => { c.hideTyping = v; model.SaveSoon(); });
+        Check(L("cursor.typingAnim"), () => c.typingAnim, v => { c.typingAnim = v; model.SaveSoon(); });
+        Check(L("cursor.spotify"), () => c.spotify, v => { c.spotify = v; model.SaveSoon(); });
+        Check(L("cursor.naps"), () => c.naps, v => { c.naps = v; model.SaveSoon(); }); Line();
         Check(L("cursor.sounds"), () => c.sounds, v => { c.sounds = v; vol.IsEnabled = v || model.Own?.on == true; soundItems.IsEnabled = v; soundItems.Opacity = v ? 1 : 0.45; model.SaveSoon(); model.PreviewSound(); });
         vol = Level(L("cursor.volume"), "volume", 0.05, 1, () => c.soundVolume, v => c.soundVolume = v); vol.Done = model.PreviewSound; vol.IsEnabled = c.sounds || model.Own?.on == true;
         soundItems = SoundPills(); soundItems.IsEnabled = c.sounds; soundItems.Opacity = c.sounds ? 1 : 0.45;

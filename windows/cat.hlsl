@@ -364,6 +364,20 @@ float4 shade(float2 at, int4 share) {
     else if (!bird && part == 16) col = u.fur2.rgb;
     else if (part == 17) col = u.inner.rgb;
     else if (part == 18) col = u.acc.rgb;
+    else if (part >= 19 && part <= 22) {
+        float light = saturate(dot(nrm, float3(-.35, .76, .55)));
+        float3 cloth = part == 21 ? float3(.78, .86, 1) : part == 22 ? float3(1, .96, .85) : float3(.30, .42, .76);
+        if (part == 19) {
+            float3 surface = float3(p, best) - w.a.xyz;
+            float3 axis = normalize(w.b.xyz - w.a.xyz + float3(0, 0, 1e-4));
+            float2 uv = float2(dot(surface, axis), dot(surface, normalize(cross(axis, w.up.xyz) + float3(1e-4, 0, 0))));
+            float2 grid = abs(frac(float2(uv.x + uv.y, uv.x - uv.y) / 14) - .5);
+            float stitch = 1 - smoothstep(.015, .065, min(grid.x, grid.y));
+            cloth += stitch * .13;
+            light *= 1 - .12 * stitch;
+        }
+        col = cloth * (.59 + .46 * light) + .06 * pow(light, 5);
+    }
     if (part == 11 && u.p2.z < 5 && u.p3.w == 1) col = float3(.95, .75, .25) * lerp(.8, 1.05, clamp(nrm.y + .7, 0.0, 1.0));
 
     // Gently darker towards the ground, which gives light coats some volume

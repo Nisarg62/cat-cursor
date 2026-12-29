@@ -13,6 +13,7 @@ struct MouseSample
     public int leftClicks, rightClicks, otherClicks;    // new presses since last frame
     public double scroll;
     public float? volume;                               // set when the volume just changed
+    public float spotify, master, playerVolume;
     public bool busy, small, typed;
 }
 
@@ -22,26 +23,119 @@ sealed class Follower
     public readonly Animator anim = new Animator();
     public P2 pos = new P2(400, 400);
     public double size = 1;             // points per rig unit
-    public bool allowSleep = true, allowLanding = true;
+    public bool allowSleep = true, allowLanding = true, spotifyOn = true, typingAnim = false;
     public Plaything toy = Plaything.none;      // what it plays with when nothing happens
     public double calm; double playFrom = 12, playFor = 15;   // calm: no mouse and no keyboard
     public double shrink = 1, idle, gap;
     public Act? cue;                    // set for the one frame where a move with a sound begins
     P2? last, trail, downAt;            // trail: dragged behind the pointer like a leash, so the cat faces where it is going
     double velocity, scrollIdle = 9, dirX, runX, runStart, clock, cooldown, nextStretch = 14;
+    double typingUntil, lastInputPulse = -1, nextRest = 11;
+    P2 typingAnchor;
+    bool seated;
+    Act? lastActivity;
+    readonly HashSet<Act> recent = new HashSet<Act>();
+    int lastNap = -1;
+    double lastSound = -10, lastBeat = -10;
+    float average, beatPeriod = 0.5f;
     float wanted = -2.3f; bool dragging;
     readonly List<(double at, double speed)> reversals = new List<(double, double)>();
 
-    public void step(double dt, MouseSample m)
+    static readonly Act[] RestMoves = { Act.groom, Act.knead, Act.stretch, Act.wave, Act.ask, Act.coy, Act.sniff, Act.scratch, Act.earShake, Act.loafRest };
+    static readonly Act[] EarlyMoves = { Act.groom, Act.knead, Act.stretch };
+
+    Act ChooseIdle(Act[] moves)
     {
+        var choices = moves.Where(a => a != lastActivity && (a != Act.play || toy != Plaything.none)).ToArray();
+        if (choices.Length == 0) choices = moves;
+        if (choices.All(recent.Contains)) recent.Clear();
+        choices = choices.Where(a => !recent.Contains(a)).ToArray();
+        Act next = choices[(int)random(0, choices.Length)];
+        recent.Add(next); lastActivity = next;
+        return next;
+    }
+    int ChooseNap()
+    {
+        int n = (int)random(0, lastNap < 0 ? 4 : 3);
+        if (lastNap >= 0 && n >= lastNap) n++;
+        return lastNap = n;
+    }
+    bool Music(float dt, MouseSample m)
+    {
+        if (!spotifyOn || anim.bird)
+        {
+            anim.music = false; anim.band = 0; anim.rock = 0; anim.pulse = 0;
+            return false;
+        }
+        float peak = m.master > 0 ? m.spotify : 0;
+        if (peak > 0.0001f)
+        {
+            lastSound = clock;
+            float interval = (float)(clock - lastBeat);
+            if (peak > 1.22f * average && interval > 0.29f)
+            {
+                if (interval < 0.86f) beatPeriod += 0.32f * (interval - beatPeriod);
+                lastBeat = clock;
+            }
+        }
+        average += (peak - average) * (1 - (float)Math.Exp(-5 * dt));
+        float level = m.playerVolume < 0 ? m.master : m.playerVolume;
+        bool playing = clock - lastSound < 0.48 && m.master > 0 && level > 0.25f && calm >= 15;
+        anim.band = !playing ? 0 : level >= 0.99999f ? 4 : level >= 0.8f ? 3 : level >= 0.5f ? 2 : 1;
+        float energy = anim.band == 4 ? 1 : anim.band == 3 ? 0.73f : anim.band == 2 ? 0.42f : 0;
+        anim.rock += (energy - anim.rock) * (1 - (float)Math.Exp(-7 * dt));
+        anim.music = playing;
+        if (playing) anim.beatPhase = wrapAngle(anim.beatPhase + PI * dt / beatPeriod);
+        anim.pulse = (float)Math.Exp(-8 * (clock - lastBeat));
+        return playing;
+    }
+
+    public void step(double dt, MouseSample m, double elapsed = 0)
+    {
+        if (elapsed <= 0) elapsed = dt;
         clock += dt; cooldown -= dt; cue = null;
         var from = last ?? m.p; last = m.p;
         double dx = m.p.x - from.x, moved = hypot(dx, m.p.y - from.y), wasIdle = idle;
-        if (moved > 0.5 || m.leftClicks + m.rightClicks + m.otherClicks > 0 || m.scroll != 0) idle = 0; else idle += dt;
-        if (idle < wasIdle) nextStretch = random(12, 17);
-        if (idle == 0 || m.typed) { if (calm > 0) { playFrom = random(11, 14); playFor = random(14, 20); } calm = 0; } else calm += dt;
+        bool click = m.leftClicks + m.rightClicks + m.otherClicks > 0;
+        bool button = click || m.left || m.right || m.other;
+        if (moved > 0.5 || click || m.scroll != 0) idle = 0; else idle += elapsed;
+        if (idle < wasIdle) { nextStretch = random(12, 17); nextRest = 11; }
+
+        bool richIdle = !anim.bird && anim.kin == null;
+        bool typingActive = false;
+        if (typingAnim && richIdle)
+        {
+            bool awayFromKeys = seated ? hypot(m.p.x - typingAnchor.x, m.p.y - typingAnchor.y) > 5 : moved > 0.5;
+            if (seated && m.typed && !button && m.scroll == 0) { typingAnchor = m.p; awayFromKeys = false; }
+            if (awayFromKeys || button || m.scroll != 0) { typingUntil = 0; lastInputPulse = -1; }
+            else if (m.typed)
+            {
+                if (clock < typingUntil || clock - lastInputPulse < 1.2)
+                {
+                    if (clock >= typingUntil) typingAnchor = m.p;
+                    typingUntil = clock + 12; seated = true;
+                }
+                lastInputPulse = clock;
+            }
+            anim.tapStrength = 1 - smooth((float)(clock - lastInputPulse - 0.32) / 0.52f);
+            typingActive = m.typed && (clock < typingUntil || anim.music);
+        }
+        else { typingUntil = 0; lastInputPulse = -1; seated = false; anim.tapStrength = 1; }
+
+        if (idle == 0 || m.typed || typingActive || button) { if (calm > 0) { playFrom = random(11, 14); playFor = random(14, 20); } calm = 0; } else calm += elapsed;
+        bool playing = Music((float)dt, m);
         shrink += ((m.small ? 0.62 : 1) - shrink) * (1 - Math.Exp(-12 * dt));
         double k = size * shrink; var act = anim.act;
+
+        if (richIdle && typingAnim && act == Act.rise && !anim.finished && !button && m.scroll == 0 && clock >= typingUntil)
+        {
+            anim.turnRate = anim.push = 0; velocity = 0; anim.step((float)dt); return;
+        }
+        if (richIdle && typingAnim && seated && !button && m.scroll == 0 && (act == Act.typing || act == Act.sit) && hypot(m.p.x - typingAnchor.x, m.p.y - typingAnchor.y) > 5)
+        {
+            seated = false; anim.play(Act.rise); anim.step((float)dt); return;
+        }
+        if (act != Act.typing && act != Act.sit && clock >= typingUntil) seated = false;
 
         // Shake: several quick left-right reversals. Speed tells petting from shaking.
         if (dx != 0)
@@ -103,6 +197,9 @@ sealed class Follower
         bool running = unit > (act == Act.run ? 190 : 260);
         // Turning back towards the viewer moves the feet even with the pointer at rest.
         bool movingPointer = moving && (moved > 0 || idle < 0.3);
+        bool interruptible = act.IsQuietActivity() || act == Act.ask || act == Act.coy || act == Act.wave || act == Act.groom || act == Act.knead || act == Act.yawn || act == Act.stretch;
+        bool interrupted = moved > 0.5 && err > 9 * k;
+        double napAt = toy == Plaything.none ? 40 : 80;
         void Hit(Act a) { anim.play(a, true); cue = a; }
         if (shake is Act s)
         {
@@ -113,12 +210,17 @@ sealed class Follower
         else if (m.rightClicks > 0) Hit(Act.rightPaw);
         else if (m.otherClicks > 0) Hit(Act.bothPaws);
         else if (dragging) anim.play(Act.drag);
-        else if (m.volume is float v)
+        else if (m.volume is float v && clock - lastSound > 0.48 && !seated)
         {
             anim.loudness = v; bool again = act == Act.meow; Hit(Act.meow);
             if (again) anim.step(0.13f);        // already talking: skip the pop-in
         }
-        else if (act.Duration() != null && !anim.finished && !(moving && (act == Act.stretch || act == Act.wake) && dist > 70 * k)) { }
+        else if (typingAnim && richIdle && clock < typingUntil) anim.play(Act.typing);
+        else if (playing && !moving && !button && m.scroll == 0 && act != Act.roll && (interruptible || act == Act.sleep || act == Act.play)) anim.play(Act.sit);
+        else if (richIdle && act == Act.ask && !anim.finished && moved > 0.5 && moved < 16 && m.scroll == 0) anim.play(Act.coy);
+        else if (richIdle && act == Act.coy && anim.t < 0.5f && moved < 4 && m.scroll == 0 && !m.typed) { }
+        else if (interruptible && !anim.finished && !moving && !interrupted && !m.typed && m.scroll == 0 && !m.busy) { }
+        else if (!interruptible && act != Act.rise && act.Duration() != null && !anim.finished && !(moving && (act == Act.stretch || act == Act.wake) && dist > 70 * k)) { }
         else if (scrollIdle < 0.32 && (Math.Abs(m.scroll) > 0 || act == Act.roll))
         {
             if (act != Act.roll) cue = Act.roll;
@@ -131,17 +233,34 @@ sealed class Follower
             if (act == Act.sleep && anim.nap > 3 && dist < 90 * k) anim.play(Act.wake);
             else anim.play(running ? Act.run : Act.walk);
         }
+        else if (playing && !button) anim.play(Act.sit);
         else if (m.busy) anim.play(Act.loading);
         else if (act == Act.sleep && idle < 0.1) anim.play(anim.nap < 0 ? Act.idle : Act.wake);
-        else if (idle > (toy == Plaything.none ? 40 : 80) && allowSleep && !anim.aloft) anim.play(Act.sleep);
+        else if (idle > napAt && allowSleep && !anim.aloft)
+        {
+            if (act != Act.sleep && richIdle) anim.napPose = ChooseNap();
+            anim.play(Act.sleep);
+        }
+        else if (richIdle && allowSleep && idle >= napAt - 2.4 && act != Act.yawn && !anim.held) anim.play(Act.yawn);
         else if (toy != Plaything.none && calm > playFrom)
         {
             anim.toys = toy;
             if (calm < playFrom + playFor) anim.play(Act.play); else { playFrom = calm + random(8, 14); playFor = random(14, 20); anim.play(Act.sit); }
         }
-        else if (idle > 6) { if (idle > nextStretch) { nextStretch = idle + random(14, 24); anim.play(Act.stretch, true); } else anim.play(Act.sit); }
+        else if (richIdle && calm >= nextRest && !anim.held && (!allowSleep || idle < napAt - 6))
+        {
+            anim.play(ChooseIdle(calm < 20 ? EarlyMoves : RestMoves));
+            nextRest = calm + random(16, 21);
+        }
+        else if (idle > 6)
+        {
+            if (!richIdle && idle > nextStretch) { nextStretch = idle + random(14, 24); anim.play(Act.stretch, true); }
+            else anim.play(Act.sit);
+        }
         else anim.play(Act.idle);
 
+        anim.resting = calm > 5 && !seated && !playing;
+        anim.tuckedIn = richIdle && allowSleep && anim.act == Act.sleep && idle >= 1800;
         anim.gait = anim.act == Act.run ? (float)Math.Min(3.4, Math.Max(2, unit / 120)) : (float)Math.Min(2.6, Math.Max(1.1, unit / 55));
         if (m.scroll != 0) anim.rollSpeed = clamp((float)Math.Abs(m.scroll) * 1.1f + 4, 4, 16) * (m.scroll > 0 ? -1 : 1);
         anim.step((float)dt);
