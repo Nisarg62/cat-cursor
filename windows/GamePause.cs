@@ -6,7 +6,8 @@ using System.Text;
 static class GamePause
 {
     const int EdgeTolerance = 2;
-    const int D3DFullScreen = 3; // QUNS_RUNNING_D3D_FULL_SCREEN
+    const int BusyFullScreen = 2;  // QUNS_BUSY
+    const int D3DFullScreen = 3;   // QUNS_RUNNING_D3D_FULL_SCREEN
     [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window, int flags);
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Native.RECT rect);
     [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window, ref Native.POINT point);
@@ -48,7 +49,7 @@ static class GamePause
     /// The caller checks focus changes immediately and also rechecks in-place resizes.
     public static bool Matches(IntPtr window)
     {
-        if (window == IntPtr.Zero || IsZoomed(window) || !GetClientRect(window, out var client)) return false;
+        if (window == IntPtr.Zero || !GetClientRect(window, out var client)) return false;
 
         var name = new StringBuilder(256);
         if (GetClassName(window, name, name.Capacity) <= 0) return false;
@@ -64,11 +65,17 @@ static class GamePause
         client.r += origin.x;
         client.b += origin.y;
 
-        // Pause during true edge-to-edge browser fullscreen (e.g. YouTube fullscreen video or F11).
-        // Maximized browsers are already skipped by IsZoomed above.
-        if (IsBrowser(kind)) return CoversExactly(client, monitor.all);
+        // Browsers (Chrome, Edge, Brave, Firefox) can keep WS_MAXIMIZE set even during
+        // YouTube/HTML5 fullscreen video, so check them before the IsZoomed guard.
+        if (IsBrowser(kind))
+        {
+            bool busyFull = Native.SHQueryUserNotificationState(out int bs) == 0 && (bs == BusyFullScreen || bs == D3DFullScreen);
+            if (busyFull && Covers(client, monitor.all)) return true;
+            bool taskbarHidden = Covers(monitor.work, monitor.all);
+            return !taskbarHidden && CoversExactly(client, monitor.all);
+        }
 
-        if (KeepVisible(kind)) return false;
+        if (IsZoomed(window) || KeepVisible(kind)) return false;
 
         bool d3dFullScreen = Native.SHQueryUserNotificationState(out int state) == 0 && state == D3DFullScreen;
         if (d3dFullScreen) return Covers(client, monitor.all);
