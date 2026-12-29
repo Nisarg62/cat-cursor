@@ -243,24 +243,22 @@ sealed class Overlay
                 if (follower.idle < 0.05 || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
 
                 bool videoIdle = videoFullScreen && !deaf && follower.idle > 2.5;
-                // Hide the cursor independently of its shape. Refresh the scheme fallback after theme changes.
+                // When showing the dot, replace the real Windows cursor so it sits in the OS
+                // cursor plane above toast notifications, Start menu, and taskbar.
+                // Use MagShowSystemCursor only when hiding the cursor completely (typing / video idle).
                 string want = script != null || !model.set.hidePointer || away ? "own" : (model.set.showDot && !typing && !videoIdle ? "dot" : "none") + S;
                 if (want != pointer || raise > 2)
                 {
                     if (want == "own") SystemPointer.Restore();
-                    else if (!SystemPointer.Hide()) SystemPointer.Replace(want.StartsWith("dot"), S);
-                    bool visible = SystemPointer.Hidden && want.StartsWith("dot");
-                    if (visible && want != pointer)
+                    else if (want.StartsWith("dot"))
                     {
-                        radius = (int)Math.Ceiling(5 * S) + 1;
-                        SystemPointer.DrawDot(dot.Canvas(radius * 2, radius * 2), S);
-                        dot.Present(at.x - radius, at.y - radius, 1);
+                        if (SystemPointer.Hidden) SystemPointer.Restore();
+                        SystemPointer.Replace(true, S);
                     }
-                    if (visible != DotVisible) dot.Show(visible);
-                    DotVisible = visible;
+                    else if (!SystemPointer.Hide()) SystemPointer.Replace(false, S);
+                    if (DotVisible) { dot.Show(false); DotVisible = false; }
                     pointer = want;
                 }
-                if (DotVisible) dot.Present(at.x - radius, at.y - radius, 1);
                 if (raise > 2) raise = 0;
 
                 fade += ((typing || videoIdle || away ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
