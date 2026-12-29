@@ -82,11 +82,11 @@ static class Native
 enum Hearing { all, administrator, elsewhere }     // elsewhere: the permission, lock or sign-in screen
 static class Reach
 {
-    static readonly bool weAreAdministrator = Administrator(Native.GetCurrentProcess()); static uint lastPid; static bool lastAnswer;
+    static readonly bool weAreAdministrator = Administrator(Native.GetCurrentProcess()), uiAccess = UIAccess(Native.GetCurrentProcess()); static uint lastPid; static bool lastAnswer;
     public static Hearing Now()
     {
         var d = Native.OpenInputDesktop(0, false, 1); if (d == IntPtr.Zero) return Hearing.elsewhere; Native.CloseDesktop(d);
-        if (weAreAdministrator) return Hearing.all;
+        if (weAreAdministrator || uiAccess) return Hearing.all;      // UIAccess reads input for every integrity level, elevated apps included
         Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out uint pid); if (pid == 0) return Hearing.all;
         if (pid != lastPid)
         {
@@ -100,6 +100,12 @@ static class Reach
     {
         if (!Native.OpenProcessToken(process, 8, out var t)) return true;
         try { return !Native.GetTokenInformation(t, 20, out int on, 4, out _) || on != 0; } finally { Native.CloseHandle(t); }
+    }
+    /// A signed, installed (Program Files) UIAccess binary gets this from Windows even when it is not elevated.
+    static bool UIAccess(IntPtr process)
+    {
+        if (!Native.OpenProcessToken(process, 8, out var t)) return false;
+        try { return Native.GetTokenInformation(t, 26, out int on, 4, out _) && on != 0; } finally { Native.CloseHandle(t); }
     }
 }
 

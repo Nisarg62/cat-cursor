@@ -51,7 +51,7 @@ static class Program
             AppDomain.CurrentDomain.ProcessExit += (o, e) => SystemPointer.Restore();
             int pid = Process.GetCurrentProcess().Id;
             SystemPointer.VisibilityGuard = new EventWaitHandle(false, EventResetMode.ManualReset, Id + ".Hidden." + pid);
-            Process.Start(new ProcessStartInfo(Exe, "--guard " + pid) { UseShellExecute = false });
+            Process.Start(new ProcessStartInfo(Exe, "--guard " + pid) { UseShellExecute = true });
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
             var model = new Model(); var overlay = new Overlay(model); tray = new Tray(model, overlay, app);
