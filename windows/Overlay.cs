@@ -134,7 +134,6 @@ sealed class Overlay
         if (model.Current.animal != Animal.picture) _ = Renderer.Shared;     // takes seconds the first time: before there is a window that would not answer meanwhile
         using (var trail = new PowerLayer()) using (var win = new Layer(false)) using (var ears = new Ears()) using (var dot = new Layer(false)) using (var wheel = new WheelListener())
         {
-            int radius = 0;
             DotVisible = false;
             yarn = new Yarn(); follower = new Follower();
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
