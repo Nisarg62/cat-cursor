@@ -379,7 +379,15 @@ sealed class Studio : Window
         Check(L("cursor.sounds"), () => c.sounds, v => { c.sounds = v; vol.IsEnabled = v; soundItems.IsEnabled = v; soundItems.Opacity = v ? 1 : 0.45; model.SaveSoon(); model.PreviewSound(); });
         vol = Level(L("cursor.volume"), "volume", 0.05, 1, () => c.soundVolume, v => c.soundVolume = v); vol.Done = model.PreviewSound; vol.IsEnabled = c.sounds;
         soundItems = SoundPills(); soundItems.IsEnabled = c.sounds; soundItems.Opacity = c.sounds ? 1 : 0.45;
-        updates.Add(s => { vol.IsEnabled = c.sounds; soundItems.IsEnabled = c.sounds; soundItems.Opacity = c.sounds ? 1 : 0.45; });
+        var voiceBox = new ComboBox { ItemsSource = Sounds.Voices.Select(v => v.label).ToArray(), Padding = new Thickness(6, 3, 4, 3) };
+        AutomationProperties.SetName(voiceBox, "Voice");
+        var voicePlay = Pill("Play", () => { Play(Act.meow); if (c.sounds && c.voice != "off") Sounds.Play(Act.meow, model.Current.animal, c.soundVolume, c.voice); });
+        voicePlay.Margin = new Thickness(6, 0, 0, 0);
+        var voiceRow = new DockPanel(); DockPanel.SetDock(voicePlay, Dock.Right); voiceRow.Children.Add(voicePlay); voiceRow.Children.Add(voiceBox);
+        Row("Voice", voiceRow, 66);
+        voiceBox.SelectedIndex = Sounds.VoiceIndex(c.voice);
+        voiceBox.SelectionChanged += (o, e) => { if (filling || voiceBox.SelectedIndex < 0) return; c.voice = Sounds.Voices[voiceBox.SelectedIndex].id; voicePlay.IsEnabled = c.sounds && c.voice != "off"; model.SaveSoon(); };
+        updates.Add(s => { vol.IsEnabled = c.sounds; soundItems.IsEnabled = c.sounds; soundItems.Opacity = c.sounds ? 1 : 0.45; voiceRow.IsEnabled = c.sounds; voiceBox.SelectedIndex = Sounds.VoiceIndex(c.voice); voicePlay.IsEnabled = c.sounds && c.voice != "off"; });
         Line();
         Check(L("cursor.games"), () => c.pauseInGames, v => { c.pauseInGames = v; model.SaveSoon(); });
         Check(L("cursor.login"), () => model.AtLogin, v => { try { model.AtLogin = v; } catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { System.Windows.MessageBox.Show(this, L("cursor.loginRefused", "reason", e.Message), "Cat Cursor"); } Fill(); }); Line();

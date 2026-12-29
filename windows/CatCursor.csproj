@@ -27,5 +27,6 @@
     <EmbeddedResource Include="cat.hlsl" LogicalName="cat.hlsl" />
     <EmbeddedResource Include="..\Languages\*.json" LogicalName="lang.%(Filename)%(Extension)" WithCulture="false" />
     <EmbeddedResource Include="..\Sounds\*.wav" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Voices\*.wav" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

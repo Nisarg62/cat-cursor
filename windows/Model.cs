@@ -21,7 +21,7 @@ static class Store
 
 sealed class Settings
 {
-    public string selected = "midnight", language = "", look = "yarn", toy = "yarn";       // no language follows the computer
+    public string selected = "midnight", language = "", look = "yarn", toy = "yarn", voice = "auto";       // no language follows the computer
     public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true;
     public volatile bool pauseInGames = true;
     public double size = 72, opacity = 1, soundVolume = 0.5;
@@ -108,7 +108,7 @@ sealed class Model
         SaveSoon();
     }
     public bool ShouldPlaySound(Act a) => set.sounds && SoundEffects.Of(a) is SoundEffect kind && IsSoundEnabled(kind);
-    public void Sound(Act a) { if (ShouldPlaySound(a)) Sounds.Play(a, now.animal, set.soundVolume); }
+    public void Sound(Act a) { if (ShouldPlaySound(a)) Sounds.Play(a, now.animal, set.soundVolume, set.voice); }
     public Act? PreviewSoundAct
     {
         get
@@ -119,7 +119,7 @@ sealed class Model
             return null;
         }
     }
-    public void PreviewSound() { if (PreviewSoundAct is Act a) Sounds.Play(a, now.animal, set.soundVolume); }
+    public void PreviewSound() { if (PreviewSoundAct is Act a) Sounds.Play(a, now.animal, set.soundVolume, set.voice); }
 
     public void SaveSoon() { if (saving == null) saving = new Timer(_ => Save()); saving.Change(400, Timeout.Infinite); }
     public void Save()
