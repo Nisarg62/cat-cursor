@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
@@ -86,14 +87,16 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
 {
     readonly CatMenuTheme t;
     ToolStripDropDownMenu owner;
-    readonly Timer anim = new Timer { Interval = 15 };
+    readonly Timer anim = new Timer { Interval = 8 };
     float pillY, pillH, pillAlpha;
     float targetY, targetH, targetAlpha;
     bool initialized;
-    double fadeStart, lastTick;
+    long fadeStart, lastTick;
     bool fading;
 
     static readonly PropertyInfo DoubleBuf = typeof(Control).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic);
+    static double NowSec() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+    static double Since(long start) => (Stopwatch.GetTimestamp() - start) / (double)Stopwatch.Frequency;
 
     public CatMenuTheme Theme => t;
 
@@ -113,6 +116,7 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
         {
             initialized = false;
             pillAlpha = targetAlpha = 0f;
+            HookItems(menu);
             StartFade();
         };
         menu.Closed += (s, e) => { anim.Stop(); fading = false; };
@@ -121,11 +125,23 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
         menu.Disposed += (s, e) => { anim.Stop(); anim.Dispose(); };
     }
 
+    void HookItems(ToolStripDropDownMenu menu)
+    {
+        foreach (ToolStripItem it in menu.Items)
+        {
+            if (!(it is ToolStripMenuItem mi)) continue;
+            mi.MouseEnter -= OnItemEnter;
+            mi.MouseEnter += OnItemEnter;
+        }
+    }
+
+    void OnItemEnter(object sender, EventArgs e) => UpdateTarget();
+
     void StartFade()
     {
         if (owner == null || owner.IsDisposed) return;
         fading = true;
-        fadeStart = lastTick = Environment.TickCount / 1000.0;
+        fadeStart = lastTick = Stopwatch.GetTimestamp();
         try { owner.Opacity = 0.0; } catch (InvalidOperationException) { fading = false; }
         EnsureTimer();
     }
@@ -134,7 +150,7 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
     {
         if (!anim.Enabled && owner != null && !owner.IsDisposed)
         {
-            lastTick = Environment.TickCount / 1000.0;
+            lastTick = Stopwatch.GetTimestamp();
             anim.Start();
         }
     }
@@ -159,30 +175,29 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
     void OnTick(object sender, EventArgs e)
     {
         if (owner == null || owner.IsDisposed) { anim.Stop(); return; }
-        double now = Environment.TickCount / 1000.0;
-        float dt = Math.Max(0.001f, Math.Min(0.05f, (float)(now - lastTick)));
-        lastTick = now;
+        float dt = Math.Max(0.001f, Math.Min(0.05f, (float)Since(lastTick)));
+        lastTick = Stopwatch.GetTimestamp();
         bool busy = false;
         if (fading)
         {
-            double p = Math.Min(1.0, (now - fadeStart) / 0.16);
+            double p = Math.Min(1.0, Since(fadeStart) / 0.16);
             double eased = 1.0 - Math.Pow(1.0 - p, 3.0);
             try { owner.Opacity = eased; } catch (InvalidOperationException) { fading = false; }
             if (p >= 1.0) fading = false; else busy = true;
         }
         float k = 1f - (float)Math.Exp(-26.0 * dt);
         float dy = targetY - pillY, dh = targetH - pillH, da = targetAlpha - pillAlpha;
-        if (Math.Abs(dy) > 0.3f || Math.Abs(dh) > 0.3f || Math.Abs(da) > 0.015f)
+        if (Math.Abs(dy) > 0.25f || Math.Abs(dh) > 0.25f || Math.Abs(da) > 0.012f)
         {
             pillY += dy * k; pillH += dh * k; pillAlpha += da * k;
             busy = true;
-            owner.Invalidate();
+            owner.Invalidate(true);
         }
         else
         {
             pillY = targetY; pillH = targetH; pillAlpha = targetAlpha;
             if (pillAlpha <= 0.01f) initialized = false;
-            owner.Invalidate();
+            owner.Invalidate(true);
         }
         if (!busy) anim.Stop();
     }
@@ -254,11 +269,7 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
     {
-        if (e.Item is ToolStripMenuItem && owner == e.ToolStrip)
-        {
-            UpdateTarget();
-            return;
-        }
+        if (owner == e.ToolStrip) return;
         var item = e.Item as ToolStripMenuItem;
         if (item == null || !item.Selected || !item.Enabled) return;
         var g = e.Graphics;
@@ -317,9 +328,10 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
         Smooth(g);
         bool hover = e.Item.Selected && e.Item.Enabled;
         Color c = !e.Item.Enabled ? t.disabled : hover ? t.ink : t.soft;
-        float cx = e.ArrowRectangle.X + e.ArrowRectangle.Width * 0.42f;
-        float cy = e.Item.Height * 0.5f;
         float d = 3.5f;
+        float rightEdge = (owner != null ? owner.ClientSize.Width - e.Item.Bounds.X - 18f : e.Item.Width - 18f);
+        float cx = Math.Min(e.ArrowRectangle.X + e.ArrowRectangle.Width * 0.25f, rightEdge);
+        float cy = e.Item.Height * 0.5f;
         using (var pen = new Pen(c, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
             g.DrawLines(pen, new[] { new PointF(cx - d * 0.5f, cy - d), new PointF(cx + d * 0.5f, cy), new PointF(cx - d * 0.5f, cy + d) });
     }
@@ -351,11 +363,12 @@ sealed class StylePickerPanel : Control
     readonly List<Entry> entries = new List<Entry>();
     readonly CatMenuTheme t;
     readonly Action<string> onPick;
-    readonly Timer anim = new Timer { Interval = 15 };
+    readonly Timer anim = new Timer { Interval = 8 };
     const int RowH = 36, ThumbPx = 28, PadX = 6, PadY = 6, BarW = 10, MaxVisible = 9;
     float scrollY, targetScrollY, pillContentY, targetPillContentY, pillAlpha, targetPillAlpha;
-    double introStart, lastTick; bool introActive;
+    long introStart, lastTick; bool introActive;
     int hover = -1; bool dragging, pillInit; int dragOffset;
+    static double Since(long start) => (Stopwatch.GetTimestamp() - start) / (double)Stopwatch.Frequency;
 
     int ContentH => entries.Count * RowH + PadY * 2;
     int MaxScroll => Math.Max(0, ContentH - Height);
@@ -385,38 +398,37 @@ sealed class StylePickerPanel : Control
     public void PlayIntro()
     {
         introActive = true;
-        introStart = lastTick = Environment.TickCount / 1000.0;
+        introStart = lastTick = Stopwatch.GetTimestamp();
         hover = -1; pillAlpha = targetPillAlpha = 0f; pillInit = false;
         EnsureTimer();
     }
 
     void EnsureTimer()
     {
-        if (!anim.Enabled && !IsDisposed) { lastTick = Environment.TickCount / 1000.0; anim.Start(); }
+        if (!anim.Enabled && !IsDisposed) { lastTick = Stopwatch.GetTimestamp(); anim.Start(); }
     }
 
     void OnTick(object sender, EventArgs e)
     {
         if (IsDisposed) { anim.Stop(); return; }
-        double now = Environment.TickCount / 1000.0;
-        float dt = Math.Max(0.001f, Math.Min(0.05f, (float)(now - lastTick)));
-        lastTick = now;
+        float dt = Math.Max(0.001f, Math.Min(0.05f, (float)Since(lastTick)));
+        lastTick = Stopwatch.GetTimestamp();
         bool busy = false;
 
         if (introActive)
         {
-            if (now - introStart >= 0.30) introActive = false;
+            if (Since(introStart) >= 0.30) introActive = false;
             else busy = true;
         }
 
         float ks = 1f - (float)Math.Exp(-20.0 * dt);
         float ds = targetScrollY - scrollY;
-        if (Math.Abs(ds) > 0.35f) { scrollY += ds * ks; busy = true; }
+        if (Math.Abs(ds) > 0.3f) { scrollY += ds * ks; busy = true; }
         else scrollY = targetScrollY;
 
         float kp = 1f - (float)Math.Exp(-28.0 * dt);
         float dy = targetPillContentY - pillContentY, da = targetPillAlpha - pillAlpha;
-        if (Math.Abs(dy) > 0.3f || Math.Abs(da) > 0.015f) { pillContentY += dy * kp; pillAlpha += da * kp; busy = true; }
+        if (Math.Abs(dy) > 0.25f || Math.Abs(da) > 0.012f) { pillContentY += dy * kp; pillAlpha += da * kp; busy = true; }
         else { pillContentY = targetPillContentY; pillAlpha = targetPillAlpha; if (pillAlpha <= 0.01f) pillInit = false; }
 
         Invalidate();
@@ -551,7 +563,7 @@ sealed class StylePickerPanel : Control
                 g.FillPath(fill, path);
         }
 
-        double elapsed = introActive ? (Environment.TickCount / 1000.0 - introStart) : 1.0;
+        double elapsed = introActive ? Since(introStart) : 1.0;
         int visIndex = 0;
         for (int i = 0; i < entries.Count; i++)
         {
@@ -659,7 +671,7 @@ static class TrayMenu
 
     public static void Pad(ToolStripMenuItem item, bool hasSubmenu = false)
     {
-        item.Padding = new Padding(6, 6, hasSubmenu ? 18 : 14, 6);
+        item.Padding = new Padding(6, 6, hasSubmenu ? 24 : 16, 6);
         item.Margin = new Padding(2, 1, 2, 1);
     }
 
