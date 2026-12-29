@@ -280,7 +280,7 @@ sealed class Overlay
                 if (script != null) Thread.Sleep(8);
                 else if (follower.anim.nap > 1.5f && follower.idle > 45 || fade < 0.01) Thread.Sleep(55);
                 else if (quiet) Thread.Sleep(26);
-                else do if (Native.DwmFlush() != 0) { Thread.Sleep(15); break; } while (clock.Elapsed.TotalSeconds - now < 0.009);      // a 144 Hz screen gets every second frame: it looks the same for half the work
+                else if (Native.DwmFlush() != 0) Thread.Sleep(15);
             }
             yarn.Remove();
             DotVisible = false;
