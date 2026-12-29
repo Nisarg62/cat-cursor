@@ -41,13 +41,17 @@ It also has a ball of yarn you can throw around the screen (in the same menu).
 
 ![Batting yarn, stalking a wind-up mouse, swatting a feather, hugging a plush fish](docs/toys.png)
 
-Leave the mouse alone for a few seconds and your cat starts to play. Pick its toy in the **Cursor** tab: a ball of yarn, a wind-up mouse, a feather, a plush fish, a surprise, or nothing.
+Leave the mouse alone for a few seconds and your cat starts to play. Pick its toy in the **Cursor** tab: a ball of yarn, a wind-up mouse, a feather, a plush fish, a surprise, or nothing. A hamster or rat gets a running wheel and walnuts instead.
 
 ## 13 characters
 
 Meet Lihua (狸花), a brown tabby with tapered forehead stripes and a dark tail tip, alongside the 12 characters shown below. Choose **Lihua stripes** under **Pattern** to try the markings in your own colours.
 
 ![The built-in characters](docs/characters.png)
+
+## 6 pet rodents
+
+Syrian, Djungarian, Pudding, Roborovski and Piebald Syrian hamsters, and a fancy rat. They share one model: change its body length, snout, ears, tail and pattern to make your own.
 
 ## 6 superheroes (Mac only for now)
 

@@ -128,12 +128,12 @@ sealed class Follower
             anim.land((float)dt, movingPointer);
         else if (moving)
         {
-            if (act == Act.sleep && anim.t > 3 && dist < 90 * k) anim.play(Act.wake);
+            if (act == Act.sleep && anim.nap > 3 && dist < 90 * k) anim.play(Act.wake);
             else anim.play(running ? Act.run : Act.walk);
         }
         else if (m.busy) anim.play(Act.loading);
-        else if (act == Act.sleep && idle < 0.1) anim.play(Act.wake);
-        else if (idle > (toy == Plaything.none ? 40 : 80) && allowSleep) anim.play(Act.sleep);
+        else if (act == Act.sleep && idle < 0.1) anim.play(anim.nap < 0 ? Act.idle : Act.wake);
+        else if (idle > (toy == Plaything.none ? 40 : 80) && allowSleep && !anim.aloft) anim.play(Act.sleep);
         else if (toy != Plaything.none && calm > playFrom)
         {
             anim.toys = toy;

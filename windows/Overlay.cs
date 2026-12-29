@@ -179,7 +179,7 @@ sealed class Overlay
 
                 double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
                 var style = model.Current; follower.allowLanding = style.animal != Animal.picture;
-                var was = follower.pos; follower.step(dt, m);
+                var was = follower.pos; follower.anim.kin = style.Kin; follower.step(dt, m);
                 if (script == null && follower.cue is Act cue) model.Sound(cue);
                 if (follower.idle < 0.05 || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
 
@@ -215,9 +215,9 @@ sealed class Overlay
                 yarn.Step(dt, at, m.left, S); HasYarn = yarn.Present;
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.
-                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && follower.anim.act != Act.play;
+                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && follower.anim.act != Act.play && !(follower.anim.act == Act.sleep && follower.anim.nap < 0);
                 if (script != null) Thread.Sleep(8);
-                else if (follower.anim.act == Act.sleep && follower.idle > 45 || fade < 0.01) Thread.Sleep(55);
+                else if (follower.anim.nap > 1.5f && follower.idle > 45 || fade < 0.01) Thread.Sleep(55);
                 else if (quiet) Thread.Sleep(26);
                 else if (Native.DwmFlush() != 0) Thread.Sleep(15);
             }

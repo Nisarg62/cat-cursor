@@ -44,11 +44,11 @@ static class Sounds
     public static readonly (string id, string label)[] Voices = {
         ("auto", "Character"), ("voice-natural", "Natural meow"), ("voice-soft", "Soft meow"),
         ("voice-playful", "Playful meow"), ("voice-cat", "Original meow"), ("voice-fox", "Fox"),
-        ("voice-bunny", "Bunny"), ("voice-bear", "Bear"), ("voice-dog", "Dog"), ("voice-picture", "Pop"),
-        ("off", "Silent")
+        ("voice-bunny", "Bunny"), ("voice-bear", "Bear"), ("voice-dog", "Dog"), ("voice-hamster", "Hamster"),
+        ("voice-picture", "Pop"), ("off", "Silent")
     };
     public static int VoiceIndex(string id) => Math.Max(0, Array.FindIndex(Voices, v => v.id == id));
-    public static readonly string[] Names = new[] { "tap", "tap2", "roll", "purr", "fall" }.Concat(Enum.GetNames(typeof(Animal)).Select(a => "voice-" + a)).Concat(Voices.Select(v => v.id).Where(id => id.StartsWith("voice-"))).Distinct().ToArray();
+    public static readonly string[] Names = new[] { "tap", "tap2", "roll", "purr", "purr-hamster", "fall" }.Concat(Enum.GetNames(typeof(Animal)).Select(a => "voice-" + a)).Concat(Voices.Select(v => v.id).Where(id => id.StartsWith("voice-"))).Distinct().ToArray();
     public static string Name(Act a, Animal n, string voice = "auto")
     {
         var kind = SoundEffects.Of(a);
@@ -56,6 +56,7 @@ static class Sounds
         switch (kind.Value)
         {
             case SoundEffect.click: return a == Act.rightPaw ? "tap2" : "tap";
+            case SoundEffect.purr when n == Animal.hamster: return "purr-hamster";
             case SoundEffect.roll: case SoundEffect.purr: case SoundEffect.fall: return a.ToString();
             case SoundEffect.voice:
                 var id = Voices[VoiceIndex(voice)].id;
