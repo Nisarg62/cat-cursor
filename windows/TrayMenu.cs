@@ -80,16 +80,97 @@ sealed class CatColorTable : ProfessionalColorTable
     public override Color SeparatorLight => Color.Transparent;
 }
 
-/// Renders the tray context menu and its submenus to match Cat Cursor's rounded pill UI.
+/// Renders the tray context menu and its submenus with smooth gliding pill highlights and centered text.
 sealed class CatMenuRenderer : ToolStripProfessionalRenderer
 {
     readonly CatMenuTheme t;
+    ToolStripDropDownMenu owner;
+    readonly Timer anim = new Timer { Interval = 15 };
+    float pillY, pillH, pillAlpha;
+    float targetY, targetH, targetAlpha;
+    bool initialized;
+    double fadeStart;
+    bool fading;
+
     public CatMenuTheme Theme => t;
 
     public CatMenuRenderer(CatMenuTheme theme) : base(new CatColorTable(theme))
     {
         t = theme;
         RoundedEdges = true;
+        anim.Tick += OnTick;
+    }
+
+    public void Attach(ToolStripDropDownMenu menu)
+    {
+        if (owner == menu) return;
+        owner = menu;
+        menu.Opened += (s, e) =>
+        {
+            initialized = false;
+            pillAlpha = targetAlpha = 0f;
+            StartFade();
+        };
+        menu.Closed += (s, e) => { anim.Stop(); fading = false; };
+        menu.MouseMove += (s, e) => UpdateTarget();
+        menu.MouseLeave += (s, e) => { targetAlpha = 0f; EnsureTimer(); };
+        menu.Disposed += (s, e) => { anim.Stop(); anim.Dispose(); };
+    }
+
+    void StartFade()
+    {
+        if (owner == null || owner.IsDisposed) return;
+        fading = true;
+        fadeStart = Environment.TickCount / 1000.0;
+        try { owner.Opacity = 0.0; } catch (InvalidOperationException) { fading = false; }
+        EnsureTimer();
+    }
+
+    void EnsureTimer() { if (!anim.Enabled && owner != null && !owner.IsDisposed) anim.Start(); }
+
+    void UpdateTarget()
+    {
+        if (owner == null || owner.IsDisposed) return;
+        ToolStripMenuItem sel = null;
+        foreach (ToolStripItem it in owner.Items)
+            if (it is ToolStripMenuItem mi && mi.Selected && mi.Enabled) { sel = mi; break; }
+        if (sel != null)
+        {
+            targetY = sel.Bounds.Y + 2f;
+            targetH = Math.Max(4f, sel.Bounds.Height - 4f);
+            targetAlpha = 1f;
+            if (!initialized) { pillY = targetY; pillH = targetH; initialized = true; }
+        }
+        else targetAlpha = 0f;
+        EnsureTimer();
+    }
+
+    void OnTick(object sender, EventArgs e)
+    {
+        if (owner == null || owner.IsDisposed) { anim.Stop(); return; }
+        bool busy = false;
+        if (fading)
+        {
+            double p = Math.Min(1.0, (Environment.TickCount / 1000.0 - fadeStart) / 0.13);
+            double eased = 1.0 - Math.Pow(1.0 - p, 3.0);
+            try { owner.Opacity = eased; } catch (InvalidOperationException) { fading = false; }
+            if (p >= 1.0) fading = false; else busy = true;
+        }
+        const float k = 0.34f;
+        float dy = targetY - pillY, dh = targetH - pillH, da = targetAlpha - pillAlpha;
+        if (Math.Abs(dy) > 0.35f || Math.Abs(dh) > 0.35f || Math.Abs(da) > 0.02f)
+        {
+            pillY += dy * k; pillH += dh * k; pillAlpha += da * k;
+            busy = true;
+            owner.Invalidate();
+        }
+        else
+        {
+            pillY = targetY; pillH = targetH; pillAlpha = targetAlpha;
+            if (pillAlpha <= 0.01f) initialized = false;
+            owner.Invalidate();
+        }
+        if (!busy) anim.Stop();
     }
 
     internal static GraphicsPath RoundRect(RectangleF r, float radius)
@@ -124,8 +205,21 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
     {
+        var g = e.Graphics;
         using (var b = new SolidBrush(t.card))
-            e.Graphics.FillRectangle(b, e.AffectedBounds);
+            g.FillRectangle(b, e.AffectedBounds);
+
+        // Draw the gliding pill highlight across the full menu width so it is never clipped on the right.
+        if (owner == e.ToolStrip && pillAlpha > 0.01f && pillH > 2f)
+        {
+            Smooth(g);
+            float padX = 7f;
+            var r = new RectangleF(padX, pillY, Math.Max(0f, e.AffectedBounds.Width - padX * 2f), pillH);
+            int a = Math.Max(0, Math.Min(255, (int)Math.Round(pillAlpha * 255f)));
+            using (var path = RoundRect(r, Math.Min(9f, r.Height * 0.34f)))
+            using (var b = new SolidBrush(Color.FromArgb(a, t.accent)))
+                g.FillPath(b, path);
+        }
     }
 
     protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
@@ -141,21 +235,22 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
     {
-        using (var b = new SolidBrush(t.card))
-            e.Graphics.FillRectangle(b, e.AffectedBounds);
+        // Leave transparent so the gliding pill painted in OnRenderToolStripBackground shows continuously.
     }
 
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
     {
+        if (e.Item is ToolStripMenuItem && owner == e.ToolStrip)
+        {
+            UpdateTarget();
+            return;
+        }
         var item = e.Item as ToolStripMenuItem;
-        if (item == null) return;
-        bool hover = item.Selected && item.Enabled;
-        if (!hover) return;
-
+        if (item == null || !item.Selected || !item.Enabled) return;
         var g = e.Graphics;
         Smooth(g);
-        int padX = 6, padY = 2;
-        var r = new RectangleF(padX, padY, item.Width - padX * 2, item.Height - padY * 2);
+        float w = Math.Max(0f, item.Owner.ClientSize.Width - item.Bounds.X * 2f - 4f);
+        var r = new RectangleF(3f, 2f, w, item.Height - 4f);
         using (var path = RoundRect(r, Math.Min(9f, r.Height * 0.34f)))
         using (var b = new SolidBrush(t.accent))
             g.FillPath(b, path);
@@ -169,7 +264,7 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
         bool hover = e.Item.Selected && e.Item.Enabled;
         float s = Math.Min(16f, Math.Max(12f, e.ImageRectangle.Height - 2f));
         float x = e.ImageRectangle.X + (e.ImageRectangle.Width - s) / 2f;
-        float y = e.ImageRectangle.Y + (e.ImageRectangle.Height - s) / 2f;
+        float y = (e.Item.Height - s) / 2f;
         using (var fill = new SolidBrush(hover ? t.ink : t.accent))
             g.FillEllipse(fill, x, y, s, s);
         DrawTick(g, new RectangleF(x, y, s, s), hover ? t.accent : t.ink, Math.Max(1.6f, s * 0.13f));
@@ -180,7 +275,7 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
         if (e.Image == null) return;
         var g = e.Graphics;
         Smooth(g);
-        var r = e.ImageRectangle;
+        var r = new Rectangle(e.ImageRectangle.X, (e.Item.Height - e.ImageRectangle.Height) / 2, e.ImageRectangle.Width, e.ImageRectangle.Height);
         if (!e.Item.Enabled)
         {
             var cm = new System.Drawing.Imaging.ColorMatrix { Matrix33 = 0.45f };
@@ -208,8 +303,8 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
         Smooth(g);
         bool hover = e.Item.Selected && e.Item.Enabled;
         Color c = !e.Item.Enabled ? t.disabled : hover ? t.ink : t.soft;
-        float cx = e.ArrowRectangle.X + e.ArrowRectangle.Width * 0.45f;
-        float cy = e.ArrowRectangle.Y + e.ArrowRectangle.Height * 0.5f;
+        float cx = e.ArrowRectangle.X + e.ArrowRectangle.Width * 0.42f;
+        float cy = e.Item.Height * 0.5f;
         float d = 3.5f;
         using (var pen = new Pen(c, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
             g.DrawLines(pen, new[] { new PointF(cx - d * 0.5f, cy - d), new PointF(cx + d * 0.5f, cy), new PointF(cx - d * 0.5f, cy + d) });
@@ -225,21 +320,27 @@ sealed class CatMenuRenderer : ToolStripProfessionalRenderer
         else e.TextColor = t.text;
         e.TextFont = e.Item is ToolStripMenuItem item && item.Checked && !isShortcut ? t.boldFont : t.font;
         var rect = e.TextRectangle;
-        rect.X += isShortcut ? 0 : 2;
+        rect.Y = 0;
+        rect.Height = e.Item.Height;
+        if (!isShortcut) rect.X += 2;
+        else rect.X -= 4;
         e.TextRectangle = rect;
+        e.TextFormat = (e.TextFormat & ~(TextFormatFlags.Top | TextFormatFlags.Bottom)) | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
         base.OnRenderItemText(e);
     }
 }
 
-/// Compact, mouse-wheel-scrollable style list hosted inside the Style submenu.
+/// Compact, mouse-wheel-scrollable style list with smooth gliding highlight and scroll animation.
 sealed class StylePickerPanel : Control
 {
     sealed class Entry { public string id, title; public Bitmap thumb; public bool active; }
     readonly List<Entry> entries = new List<Entry>();
     readonly CatMenuTheme t;
     readonly Action<string> onPick;
+    readonly Timer anim = new Timer { Interval = 15 };
     const int RowH = 36, ThumbPx = 28, PadX = 6, PadY = 6, BarW = 10, MaxVisible = 9;
-    int scrollY, hover = -1; bool dragging; int dragOffset;
+    float scrollY, targetScrollY, pillY, pillAlpha, targetPillY, targetPillAlpha;
+    int hover = -1; bool dragging, pillInit; int dragOffset;
 
     int ContentH => entries.Count * RowH + PadY * 2;
     int MaxScroll => Math.Max(0, ContentH - Height);
@@ -251,6 +352,7 @@ sealed class StylePickerPanel : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         BackColor = t.card;
         Cursor = Cursors.Hand;
+        anim.Tick += OnTick;
 
         int maxText = 110;
         foreach (var s in model.All)
@@ -262,17 +364,39 @@ sealed class StylePickerPanel : Control
         int visible = Math.Min(Math.Max(1, entries.Count), MaxVisible);
         int width = PadX * 2 + 8 + ThumbPx + 10 + maxText + 18 + (entries.Count > MaxVisible ? BarW + 4 : 0);
         Size = new Size(Math.Max(190, Math.Min(280, width)), visible * RowH + PadY * 2);
-        ScrollToSelected();
+        ScrollToSelected(false);
     }
 
-    public void ScrollToSelected()
+    void EnsureTimer() { if (!anim.Enabled && !IsDisposed) anim.Start(); }
+
+    void OnTick(object sender, EventArgs e)
+    {
+        if (IsDisposed) { anim.Stop(); return; }
+        bool busy = false;
+        float ds = targetScrollY - scrollY;
+        if (Math.Abs(ds) > 0.4f) { scrollY += ds * 0.28f; busy = true; }
+        else scrollY = targetScrollY;
+
+        float dy = targetPillY - pillY, da = targetPillAlpha - pillAlpha;
+        if (Math.Abs(dy) > 0.35f || Math.Abs(da) > 0.02f) { pillY += dy * 0.34f; pillAlpha += da * 0.34f; busy = true; }
+        else { pillY = targetPillY; pillAlpha = targetPillAlpha; if (pillAlpha <= 0.01f) pillInit = false; }
+
+        if (hover >= 0 && hover < entries.Count) targetPillY = PadY + hover * RowH - scrollY + 2f;
+        Invalidate();
+        if (!busy) anim.Stop();
+    }
+
+    public void ScrollToSelected(bool animate = false)
     {
         int idx = entries.FindIndex(x => x.active);
         if (idx < 0) return;
         int top = PadY + idx * RowH, bot = top + RowH;
-        if (top < scrollY) scrollY = Math.Max(0, top - PadY);
-        else if (bot > scrollY + Height) scrollY = Math.Min(MaxScroll, bot - Height + PadY);
-        else if (scrollY == 0 && idx > MaxVisible / 2) scrollY = Math.Min(MaxScroll, Math.Max(0, top - Height / 2 + RowH / 2));
+        float goal = targetScrollY;
+        if (top < goal) goal = Math.Max(0, top - PadY);
+        else if (bot > goal + Height) goal = Math.Min(MaxScroll, bot - Height + PadY);
+        else if (goal == 0 && idx > MaxVisible / 2) goal = Math.Min(MaxScroll, Math.Max(0, top - Height / 2 + RowH / 2));
+        targetScrollY = goal;
+        if (!animate) scrollY = goal; else EnsureTimer();
         Invalidate();
     }
 
@@ -281,14 +405,14 @@ sealed class StylePickerPanel : Control
         if (!NeedsScroll) return Rectangle.Empty;
         int trackH = Height - PadY * 2;
         int th = Math.Max(28, (int)Math.Round(trackH * (Height / (float)ContentH)));
-        int ty = PadY + (MaxScroll == 0 ? 0 : (int)Math.Round((trackH - th) * (scrollY / (float)MaxScroll)));
+        int ty = PadY + (MaxScroll == 0 ? 0 : (int)Math.Round((trackH - th) * (scrollY / Math.Max(1f, MaxScroll))));
         return new Rectangle(Width - BarW + 1, ty, 5, th);
     }
 
     int RowAt(Point p)
     {
         if (NeedsScroll && p.X >= Width - BarW - 2) return -1;
-        int i = (p.Y + scrollY - PadY) / RowH;
+        int i = (int)Math.Floor((p.Y + scrollY - PadY) / RowH);
         return i >= 0 && i < entries.Count ? i : -1;
     }
 
@@ -296,11 +420,23 @@ sealed class StylePickerPanel : Control
     {
         if (NeedsScroll)
         {
-            scrollY = Math.Max(0, Math.Min(MaxScroll, scrollY - Math.Sign(e.Delta) * RowH * 2));
+            targetScrollY = Math.Max(0, Math.Min(MaxScroll, targetScrollY - Math.Sign(e.Delta) * RowH * 2));
             hover = RowAt(e.Location);
-            Invalidate();
+            UpdatePillTarget();
+            EnsureTimer();
         }
         base.OnMouseWheel(e);
+    }
+
+    void UpdatePillTarget()
+    {
+        if (hover >= 0 && hover < entries.Count)
+        {
+            targetPillY = PadY + hover * RowH - scrollY + 2f;
+            targetPillAlpha = 1f;
+            if (!pillInit) { pillY = targetPillY; pillInit = true; }
+        }
+        else targetPillAlpha = 0f;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -309,17 +445,21 @@ sealed class StylePickerPanel : Control
         {
             int trackH = Height - PadY * 2, th = ThumbRect().Height;
             float f = Math.Max(0, Math.Min(1, (e.Y - dragOffset - PadY) / (float)Math.Max(1, trackH - th)));
-            scrollY = (int)Math.Round(f * MaxScroll);
+            scrollY = targetScrollY = f * MaxScroll;
             Invalidate();
             return;
         }
         int next = RowAt(e.Location);
-        if (next != hover) { hover = next; Invalidate(); }
+        if (next != hover) { hover = next; UpdatePillTarget(); EnsureTimer(); }
         Cursor = (NeedsScroll && e.X >= Width - BarW - 2) ? Cursors.Default : Cursors.Hand;
         base.OnMouseMove(e);
     }
 
-    protected override void OnMouseLeave(EventArgs e) { if (hover != -1) { hover = -1; Invalidate(); } base.OnMouseLeave(e); }
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        if (hover != -1) { hover = -1; UpdatePillTarget(); EnsureTimer(); }
+        base.OnMouseLeave(e);
+    }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
@@ -332,8 +472,8 @@ sealed class StylePickerPanel : Control
             {
                 int trackH = Height - PadY * 2;
                 float f = Math.Max(0, Math.Min(1, (e.Y - PadY - th.Height / 2f) / Math.Max(1, trackH - th.Height)));
-                scrollY = (int)Math.Round(f * MaxScroll);
-                Invalidate();
+                targetScrollY = f * MaxScroll;
+                EnsureTimer();
             }
             return;
         }
@@ -351,33 +491,50 @@ sealed class StylePickerPanel : Control
         g.Clear(t.card);
         int rightPad = PadX + (NeedsScroll ? BarW + 2 : 0);
 
+        // Active pet subtle background tint.
         for (int i = 0; i < entries.Count; i++)
         {
-            int y = PadY + i * RowH - scrollY;
+            if (!entries[i].active) continue;
+            float y = PadY + i * RowH - scrollY;
+            if (y + RowH < 0 || y > Height) continue;
+            var pill = new RectangleF(PadX, y + 2, Width - PadX - rightPad, RowH - 4);
+            using (var path = CatMenuRenderer.RoundRect(pill, 9f))
+            using (var fill = new SolidBrush(t.checkedTint))
+                g.FillPath(fill, path);
+        }
+
+        // Gliding hover pill.
+        if (pillAlpha > 0.01f)
+        {
+            var pill = new RectangleF(PadX, pillY, Width - PadX - rightPad, RowH - 4);
+            int a = Math.Max(0, Math.Min(255, (int)Math.Round(pillAlpha * 255f)));
+            using (var path = CatMenuRenderer.RoundRect(pill, 9f))
+            using (var fill = new SolidBrush(Color.FromArgb(a, t.accent)))
+                g.FillPath(fill, path);
+        }
+
+        for (int i = 0; i < entries.Count; i++)
+        {
+            float y = PadY + i * RowH - scrollY;
             if (y + RowH < 0 || y > Height) continue;
             var en = entries[i];
-            bool isHover = i == hover;
-            var pill = new RectangleF(PadX, y + 2, Width - PadX - rightPad, RowH - 4);
-            if (isHover || en.active)
-            {
-                using (var path = CatMenuRenderer.RoundRect(pill, 9f))
-                using (var fill = new SolidBrush(isHover ? t.accent : t.checkedTint))
-                    g.FillPath(fill, path);
-            }
-            var imgRect = new Rectangle((int)pill.X + 8, y + (RowH - ThumbPx) / 2, ThumbPx, ThumbPx);
+            float rowCenter = y + RowH * 0.5f;
+            float dist = Math.Abs((y + 2f) - pillY);
+            bool lit = pillAlpha > 0.55f && dist < RowH * 0.4f;
+            var imgRect = new Rectangle(PadX + 8, (int)Math.Round(rowCenter - ThumbPx / 2f), ThumbPx, ThumbPx);
             g.DrawImage(en.thumb, imgRect);
             if (en.active)
             {
                 float bs = 12f;
                 var badge = new RectangleF(imgRect.Right - bs + 2f, imgRect.Bottom - bs + 2f, bs, bs);
-                using (var rim = new SolidBrush(isHover ? t.accent : t.card))
+                using (var rim = new SolidBrush(lit ? t.accent : t.card))
                     g.FillEllipse(rim, badge.X - 1.2f, badge.Y - 1.2f, badge.Width + 2.4f, badge.Height + 2.4f);
-                using (var fill = new SolidBrush(isHover ? t.ink : t.accent))
+                using (var fill = new SolidBrush(lit ? t.ink : t.accent))
                     g.FillEllipse(fill, badge);
-                CatMenuRenderer.DrawTick(g, badge, isHover ? t.accent : t.ink, 1.6f);
+                CatMenuRenderer.DrawTick(g, badge, lit ? t.accent : t.ink, 1.6f);
             }
-            var txtRect = new Rectangle(imgRect.Right + 10, y, (int)pill.Right - imgRect.Right - 14, RowH);
-            TextRenderer.DrawText(g, en.title, en.active ? t.boldFont : t.font, txtRect, isHover ? t.ink : t.text,
+            var txtRect = new Rectangle(imgRect.Right + 10, (int)Math.Round(y), Width - rightPad - imgRect.Right - 14, RowH);
+            TextRenderer.DrawText(g, en.title, en.active ? t.boldFont : t.font, txtRect, lit ? t.ink : t.text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
         }
 
@@ -392,12 +549,12 @@ sealed class StylePickerPanel : Control
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { foreach (var en in entries) en.thumb?.Dispose(); entries.Clear(); }
+        if (disposing) { anim.Stop(); anim.Dispose(); foreach (var en in entries) en.thumb?.Dispose(); entries.Clear(); }
         base.Dispose(disposing);
     }
 }
 
-/// Applies Cat Cursor's theme, spacing, icons, and Windows 11 rounded corners to tray menus.
+/// Applies Cat Cursor's theme, spacing, icons, animations, and Windows 11 rounded corners to tray menus.
 static class TrayMenu
 {
     public static bool HasDwmRounding { get; } = Environment.OSVersion.Version.Build >= 22000;
@@ -405,7 +562,8 @@ static class TrayMenu
     public static void Style(ToolStripDropDownMenu menu, Model model, int iconSize = 22)
     {
         var theme = CatMenuTheme.For(model);
-        menu.Renderer = new CatMenuRenderer(theme);
+        var renderer = new CatMenuRenderer(theme);
+        menu.Renderer = renderer;
         menu.BackColor = theme.card;
         menu.ForeColor = theme.text;
         menu.Font = theme.font;
@@ -414,6 +572,7 @@ static class TrayMenu
         menu.ShowCheckMargin = false;
         menu.ShowImageMargin = true;
         menu.DropShadowEnabled = true;
+        renderer.Attach(menu);
         if (menu.IsHandleCreated) Round(menu.Handle);
         else menu.HandleCreated += (s, e) => Round(menu.Handle);
     }
@@ -424,19 +583,21 @@ static class TrayMenu
         var styles = new ToolStripMenuItem(Lang.L("menu.style"), keep != null ? Keep(keep, Still.Head(model.Current, 22)) : Still.Head(model.Current, 22));
         Pad(styles, true);
         var drop = (ToolStripDropDownMenu)styles.DropDown;
-        drop.Renderer = new CatMenuRenderer(theme);
+        var renderer = new CatMenuRenderer(theme);
+        drop.Renderer = renderer;
         drop.BackColor = theme.card;
         drop.ShowCheckMargin = false;
         drop.ShowImageMargin = false;
         drop.Padding = new Padding(2, 2, 2, 2);
         drop.DropShadowEnabled = true;
+        renderer.Attach(drop);
         if (drop.IsHandleCreated) Round(drop.Handle);
         else drop.HandleCreated += (s, e) => Round(drop.Handle);
 
         var picker = new StylePickerPanel(model, theme, id => { root.Close(); model.Select(id); });
         var host = new ToolStripControlHost(picker) { AutoSize = false, Size = picker.Size, Margin = Padding.Empty, Padding = Padding.Empty };
         drop.Items.Add(host);
-        drop.Opened += (s, e) => picker.ScrollToSelected();
+        drop.Opened += (s, e) => picker.ScrollToSelected(false);
         return styles;
     }
 
@@ -450,7 +611,7 @@ static class TrayMenu
 
     public static void Pad(ToolStripMenuItem item, bool hasSubmenu = false)
     {
-        item.Padding = new Padding(6, 5, hasSubmenu ? 16 : 12, 5);
+        item.Padding = new Padding(6, 6, hasSubmenu ? 18 : 14, 6);
         item.Margin = new Padding(2, 1, 2, 1);
     }
 
