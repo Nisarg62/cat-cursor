@@ -108,7 +108,7 @@ sealed class Model
         SaveSoon();
     }
     public bool ShouldPlaySound(Act a) => set.sounds && SoundEffects.Of(a) is SoundEffect kind && IsSoundEnabled(kind);
-    public void Sound(Act a) { if (ShouldPlaySound(a)) Sounds.Play(a, now.animal, set.soundVolume, set.voice); }
+    public void Sound(Act a, Animal? echo = null) { if (ShouldPlaySound(a)) Sounds.Play(a, now.Voice(echo), set.soundVolume, set.voice); }
     public Act? PreviewSoundAct
     {
         get

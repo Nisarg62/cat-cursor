@@ -179,8 +179,8 @@ sealed class Overlay
 
                 double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
                 var style = model.Current; follower.allowLanding = style.animal != Animal.picture;
-                var was = follower.pos; follower.anim.kin = style.Kin; follower.step(dt, m);
-                if (script == null && follower.cue is Act cue) model.Sound(cue);
+                var was = follower.pos; follower.anim.kin = style.Kin; follower.anim.bird = style.animal == Animal.bird; follower.step(dt, m);
+                if (script == null && follower.cue is Act cue) model.Sound(cue, follower.anim.echo);
                 if (follower.idle < 0.05 || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
 
                 // Hide the cursor independently of its shape. Refresh the scheme fallback after theme changes.

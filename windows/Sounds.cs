@@ -45,7 +45,7 @@ static class Sounds
         ("auto", "Character"), ("voice-natural", "Natural meow"), ("voice-soft", "Soft meow"),
         ("voice-playful", "Playful meow"), ("voice-cat", "Original meow"), ("voice-fox", "Fox"),
         ("voice-bunny", "Bunny"), ("voice-bear", "Bear"), ("voice-dog", "Dog"), ("voice-hamster", "Hamster"),
-        ("voice-picture", "Pop"), ("off", "Silent")
+        ("voice-bird", "Bird"), ("voice-picture", "Pop"), ("off", "Silent")
     };
     public static int VoiceIndex(string id) => Math.Max(0, Array.FindIndex(Voices, v => v.id == id));
     public static readonly string[] Names = new[] { "tap", "tap2", "roll", "purr", "purr-hamster", "fall" }.Concat(Enum.GetNames(typeof(Animal)).Select(a => "voice-" + a)).Concat(Voices.Select(v => v.id).Where(id => id.StartsWith("voice-"))).Distinct().ToArray();
