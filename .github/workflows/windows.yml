@@ -16,13 +16,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build
         run: |
-          dotnet build -c Release -o out -nologo -v q
+          dotnet build -c Release -p:UiAccess=false -o out -nologo -v q
           if ($LASTEXITCODE) { exit 1 }
           mkdir ../shots, ../settings -Force | Out-Null
           if (!(Test-Path cat.ico)) {
             $p = Start-Process "out/Cat Cursor.exe" -ArgumentList '--icon', 'cat.ico' -Wait -PassThru
             if ($p.ExitCode) { Get-Content "$env:TEMP/catcursor-error.txt"; exit 1 }
-            Copy-Item cat.ico ../shots; dotnet build -c Release -o out -nologo -v q
+            Copy-Item cat.ico ../shots; dotnet build -c Release -p:UiAccess=false -o out -nologo -v q
           }
           Get-ChildItem out | Format-Table Name, Length
       - name: Test
