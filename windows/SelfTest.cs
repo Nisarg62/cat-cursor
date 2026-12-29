@@ -26,7 +26,8 @@ static class SelfTest
         smaller.b -= 40;
         Check("maximized is not full screen", !GamePause.Covers(smaller, screen));
         Check("browser full screen", GamePause.KeepVisible("Chrome_WidgetWin_1") && GamePause.KeepVisible("MozillaWindowClass"));
-        Check("desktop stays visible", GamePause.KeepVisible("WorkerW"));
+        Check("desktop and app shells stay visible", GamePause.KeepVisible("WorkerW") && GamePause.KeepVisible("ApplicationFrameWindow") && GamePause.KeepVisible("WinUIDesktopWin32WindowClass") && GamePause.KeepVisible("ControlCenterWindow"));
+        Check("auto-hidden taskbar edge is not borderless fullscreen", !GamePause.CoversExactly(new Native.RECT { l = 0, t = 0, r = 1920, b = 1078 }, new Native.RECT { l = 0, t = 0, r = 1920, b = 1080 }));
         Check("unknown borderless engine", !GamePause.KeepVisible("UnknownEngine"));
         screen.t++;
         Check("one pixel rounding", GamePause.Covers(screen, new Native.RECT { l = -1920, b = 1080 }));
