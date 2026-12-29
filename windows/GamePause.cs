@@ -26,11 +26,16 @@ static class GamePause
         client.l <= screen.l && client.t <= screen.t &&
         client.r >= screen.r && client.b >= screen.b;
 
-    /// Exclude desktop surfaces, taskbar flyouts, browsers, and common desktop apps
-    /// (Discord/Electron, WhatsApp/UWP/WinUI, Steam UI, Explorer, Terminal).
-    internal static bool KeepVisible(string kind) =>
+    /// Browsers and Electron shells: visible when normally maximized, paused in true
+    /// edge-to-edge fullscreen (such as YouTube fullscreen video or F11).
+    internal static bool IsBrowser(string kind) =>
         kind.StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal) ||
-        kind == "MozillaWindowClass" || kind == "IEFrame" ||
+        kind == "MozillaWindowClass" || kind == "IEFrame";
+
+    /// Exclude desktop surfaces, taskbar flyouts, browsers, and common desktop apps
+    /// (WhatsApp/UWP/WinUI, Steam UI, Explorer, Terminal).
+    internal static bool KeepVisible(string kind) =>
+        IsBrowser(kind) ||
         kind == "ApplicationFrameWindow" || kind == "WinUIDesktopWin32WindowClass" ||
         kind == "Windows.UI.Core.CoreWindow" ||
         kind == "CabinetWClass" || kind == "CASCADIA_HOSTING_WINDOW_CLASS" ||
@@ -46,7 +51,8 @@ static class GamePause
         if (window == IntPtr.Zero || IsZoomed(window) || !GetClientRect(window, out var client)) return false;
 
         var name = new StringBuilder(256);
-        if (GetClassName(window, name, name.Capacity) <= 0 || KeepVisible(name.ToString())) return false;
+        if (GetClassName(window, name, name.Capacity) <= 0) return false;
+        string kind = name.ToString();
 
         var origin = new Native.POINT();
         var monitor = new Native.MONITORINFO { size = Marshal.SizeOf(typeof(Native.MONITORINFO)) };
@@ -57,6 +63,12 @@ static class GamePause
         client.t = origin.y;
         client.r += origin.x;
         client.b += origin.y;
+
+        // Pause during true edge-to-edge browser fullscreen (e.g. YouTube fullscreen video or F11).
+        // Maximized browsers are already skipped by IsZoomed above.
+        if (IsBrowser(kind)) return CoversExactly(client, monitor.all);
+
+        if (KeepVisible(kind)) return false;
 
         bool d3dFullScreen = Native.SHQueryUserNotificationState(out int state) == 0 && state == D3DFullScreen;
         if (d3dFullScreen) return Covers(client, monitor.all);
